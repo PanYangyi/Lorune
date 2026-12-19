@@ -1,0 +1,15 @@
+{
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/node_modules/**": true,
+    "**/src-tauri/target/**": true,
+    "**/dist/**": true,
+    "**/releases/**": true
+  },
+  "search.exclude": {
+    "**/node_modules/**": true,
+    "**/src-tauri/target/**": true,
+    "**/dist/**": true,
+    "**/releases/**": true
+  }
+}
