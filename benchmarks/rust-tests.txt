@@ -1,0 +1,41 @@
+   Compiling jianmo v0.1.0 (/Users/macuser/个人创作/md编辑器创作/jianmo-editor/src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.01s
+     Running unittests src/lib.rs (target/debug/build/jianmo/57c1a2da46b1cec6/out/jianmo_lib-57c1a2da46b1cec6)
+
+running 21 tests
+test ai::tests::models_are_sorted_deduped_and_capped ... ok
+test ai::tests::endpoints_handle_versioned_and_unversioned_bases ... ok
+test ai::tests::anthropic_stream_accumulates_tool_input ... ok
+test ai::tests::anthropic_messages_group_tool_results ... ok
+test ai::tests::ask_mode_never_sends_edit_tools ... ok
+test ai::tests::openai_accumulates_streamed_tool_arguments ... ok
+test ai::tests::openai_text_and_reasoning_deltas_are_emitted ... ok
+test workspace::tests::binary_content_is_rejected ... ok
+test workspace::tests::extension_appending_rules_match_creation_logic ... ok
+test workspace::tests::kinds_are_classified_by_extension ... ok
+test workspace::tests::new_file_names_are_validated ... ok
+test ai::tests::connection_failure_mentions_network_in_plain_language ... ok
+test ai::tests::models_http_request_uses_bearer_auth_and_parses_response ... ok
+test ai::tests::models_http_401_maps_to_auth_failed ... ok
+test ai::tests::openai_sse_http_stream_emits_text_reasoning_tool_and_done ... ok
+test ai::tests::anthropic_sse_http_stream_emits_tool_and_done ... ok
+test workspace::tests::utf8_bom_is_stripped_and_utf16_is_rejected ... ok
+test workspace::tests::atomic_write_leaves_only_the_complete_target ... ok
+test workspace::tests::path_fence_rejects_files_outside_the_workspace ... ok
+test workspace::tests::symlink_escape_is_rejected ... ok
+test workspace::tests::save_conflict_never_clobbers_disk ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/main.rs (target/debug/build/jianmo/e683715f56dd3905/out/jianmo-e683715f56dd3905)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests jianmo_lib
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

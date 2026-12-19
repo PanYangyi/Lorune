@@ -1,0 +1,73 @@
+
+> jianmo@0.1.0 tauri
+> tauri build --debug --no-bundle -- --config source.crates-io.replace-with="ustc" --config source.ustc.registry="sparse+https://mirrors.ustc.edu.cn/crates.io-index/"
+
+        Info Looking up installed tauri packages to check mismatched versions...
+     Running beforeBuildCommand `npm run build`
+
+> jianmo@0.1.0 build
+> vite build
+
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 234 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                           0.64 kB │ gzip:   0.38 kB
+dist/assets/EditorPane-DzUbY1vn.css       0.79 kB │ gzip:   0.38 kB
+dist/assets/MarkdownView-D0FoNo2m.css     6.38 kB │ gzip:   1.64 kB
+dist/assets/AiPanel-ClPuFRVQ.css         20.16 kB │ gzip:   3.84 kB
+dist/assets/SettingsModal-l3NUxLJt.css   21.03 kB │ gzip:   3.84 kB
+dist/assets/index-Cm4qWgv1.css           50.78 kB │ gzip:  10.29 kB
+dist/assets/ai.svelte-CjsZguCo.js         4.33 kB │ gzip:   1.74 kB
+dist/assets/window-fcbvgqmH.js           14.62 kB │ gzip:   3.55 kB
+dist/assets/SettingsModal-BhCT689v.js    25.86 kB │ gzip:   8.66 kB
+dist/assets/AiPanel-CtaD29tS.js          38.74 kB │ gzip:  13.73 kB
+dist/assets/standalone-CLAQpjBD.js       83.23 kB │ gzip:  27.10 kB
+dist/assets/index-CFdRDWLS.js           122.61 kB │ gzip:  42.76 kB
+dist/assets/postcss-Cc93Scse.js         158.56 kB │ gzip:  44.10 kB
+dist/assets/html-3HPLWScq.js            163.03 kB │ gzip:  51.38 kB
+dist/assets/estree-BSXShR4g.js          217.58 kB │ gzip:  63.10 kB
+dist/assets/MarkdownView-CBGUFJ4b.js    225.17 kB │ gzip:  84.46 kB
+dist/assets/markdown-BUCQ6LcX.js        273.86 kB │ gzip:  91.96 kB
+dist/assets/babel-C7s1Jvcs.js           319.05 kB │ gzip:  80.48 kB
+dist/assets/EditorPane-Bbo70g1C.js      556.40 kB │ gzip: 192.03 kB
+dist/assets/typescript-CgNYIrui.js      890.82 kB │ gzip: 208.45 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 418ms
+   Compiling objc2-exception-helper v0.1.1
+   Compiling objc2 v0.6.5
+   Compiling tauri v2.13.1
+   Compiling ring v0.17.14
+   Compiling tauri-macros v2.8.1
+   Compiling objc2-foundation v0.3.2
+   Compiling wry v0.58.2
+   Compiling block2 v0.6.2
+   Compiling objc2-core-foundation v0.3.2
+   Compiling tauri-plugin-fs v2.8.0
+   Compiling tauri-plugin-opener v2.7.3
+   Compiling tauri-plugin-dialog v2.9.0
+   Compiling jianmo v0.1.0 (/Users/macuser/个人创作/md编辑器创作/jianmo-editor/src-tauri)
+   Compiling dispatch2 v0.3.1
+   Compiling rustls v0.23.49
+   Compiling rustls-webpki v0.103.17
+   Compiling tokio-rustls v0.26.6
+   Compiling hyper-rustls v0.27.11
+   Compiling objc2-uniform-type-identifiers v0.3.2
+   Compiling objc2-quartz-core v0.3.2
+   Compiling reqwest v0.12.28
+   Compiling objc2-app-kit v0.3.2
+   Compiling objc2-web-kit v0.3.2
+   Compiling tao v0.38.0
+   Compiling muda v0.22.3
+   Compiling window-vibrancy v0.8.1
+   Compiling rfd v0.18.0
+   Compiling tauri-runtime v2.13.1
+   Compiling tauri-runtime-wry v2.14.0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.60s
+       Built application at: /Users/macuser/个人创作/md编辑器创作/jianmo-editor/src-tauri/target/debug/jianmo

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.vite/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/Cargo.lock.bak
+*.log
+.DS_Store
+.work/

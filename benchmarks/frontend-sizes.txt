@@ -1,0 +1,25 @@
+| asset | raw KB | gzip KB |
+| --- | ---: | ---: |
+| typescript-CgNYIrui.js | 869.94 | 202.21 |
+| EditorPane-DxFNzris.js | 543.36 | 183.71 |
+| markdown-BUCQ6LcX.js | 267.45 | 87.77 |
+| MarkdownView-BLCk_PNf.js | 219.90 | 80.63 |
+| babel-C7s1Jvcs.js | 311.58 | 77.54 |
+| estree-BSXShR4g.js | 212.49 | 60.27 |
+| html-3HPLWScq.js | 159.22 | 49.46 |
+| postcss-Cc93Scse.js | 154.85 | 42.53 |
+| index-DdHse_qv.js | 119.74 | 41.19 |
+| standalone-CLAQpjBD.js | 81.29 | 26.01 |
+| AiPanel-C_GADYs3.js | 38.07 | 13.20 |
+| index-Cm4qWgv1.css | 49.59 | 9.96 |
+| SettingsModal-DTNM8YEj.js | 25.26 | 8.29 |
+| AiPanel-ClPuFRVQ.css | 19.69 | 3.73 |
+| SettingsModal-l3NUxLJt.css | 20.54 | 3.73 |
+| window-Ca0AsC7V.js | 14.28 | 3.45 |
+| ai.svelte-CWN9qmYq.js | 4.23 | 1.70 |
+| MarkdownView-D0FoNo2m.css | 6.24 | 1.60 |
+| EditorPane-DzUbY1vn.css | 0.78 | 0.37 |
+
+entry JS gzip: 41.19 KB
+entry CSS gzip: 9.96 KB
+editor chunk gzip: 183.71 KB

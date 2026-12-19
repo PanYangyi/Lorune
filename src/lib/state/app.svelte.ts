@@ -1,0 +1,630 @@
+import {
+  createTextFile,
+  errorMessage,
+  getFileSnapshot,
+  listTree,
+  openWorkspace as openWorkspaceApi,
+  parseApiError,
+  readTextFile,
+  restoreTextFile,
+  saveTextFile,
+} from '../api';
+import { readLastWorkspace, rememberLastWorkspace, forgetLastWorkspace, loadPreferences, persistPreferences } from '../preferences';
+import type {
+  ApiErrorShape,
+  ConflictState,
+  DocTab,
+  FileDocument,
+  FileMeta,
+  FileNode,
+  FileSnapshot,
+  Preferences,
+  SaveOutcome,
+  Toast,
+  WorkspaceTree,
+} from '../types';
+import { editorRegistry } from '../editor/registry';
+
+/**
+ * All workspace/document state lives in this one reactive object.
+ * Files are the source of truth; the buffer is only authoritative while dirty.
+ */
+export class AppState {
+  preferences = $state<Preferences>(loadPreferences());
+  workspace = $state<WorkspaceTree | null>(null);
+  docs = $state<DocTab[]>([]);
+  activeId = $state<string | null>(null);
+  viewMode = $state<'write' | 'read'>('write');
+  focusMode = $state(false);
+  settingsOpen = $state(false);
+  settingsTab = $state<'general' | 'ai'>('general');
+  newFileOpen = $state(false);
+  newFileKind = $state<'markdown' | 'json' | 'text'>('markdown');
+  conflictDocId = $state<string | null>(null);
+  toasts = $state<Toast[]>([]);
+  treeLoading = $state(false);
+  loadingWorkspace = $state(false);
+
+  private saveTimers = new Map<string, number>();
+  private saveQueues = new Map<string, Promise<void>>();
+  private openingPaths = new Set<string>();
+  private toastSeq = 0;
+  private toastTimers = new Map<number, number>();
+
+  get activeDoc(): DocTab | null {
+    return this.docs.find((doc) => doc.id === this.activeId) ?? null;
+  }
+
+  get unsavedCount(): number {
+    return this.docs.filter((doc) => doc.dirty || doc.saving || doc.conflict).length;
+  }
+
+  get hasUnsavedWork(): boolean {
+    return this.docs.some((doc) => doc.dirty || doc.saving || doc.conflict);
+  }
+
+  findDoc(id: string): DocTab | undefined {
+    return this.docs.find((doc) => doc.id === id);
+  }
+
+  toast(tone: Toast['tone'], message: string, duration = 4400): void {
+    const id = ++this.toastSeq;
+    this.toasts.push({ id, tone, message });
+    const timer = window.setTimeout(() => {
+      this.toasts = this.toasts.filter((item) => item.id !== id);
+      this.toastTimers.delete(id);
+    }, duration);
+    this.toastTimers.set(id, timer);
+  }
+
+  dismissToast(id: number): void {
+    const timer = this.toastTimers.get(id);
+    if (timer) window.clearTimeout(timer);
+    this.toastTimers.delete(id);
+    this.toasts = this.toasts.filter((item) => item.id !== id);
+  }
+
+  updatePreferences(patch: Partial<Preferences>): void {
+    this.preferences = { ...this.preferences, ...patch };
+    persistPreferences(this.preferences);
+    if (!this.preferences.autoSave) this.clearAllSaveTimers();
+  }
+
+  toggleSidebar(): void {
+    this.updatePreferences({ sidebarOpen: !this.preferences.sidebarOpen });
+  }
+
+  toggleAiPanel(): void {
+    this.updatePreferences({ aiOpen: !this.preferences.aiOpen });
+  }
+
+  toggleFocus(): void {
+    if (!this.activeDoc) return;
+    this.focusMode = !this.focusMode;
+    if (this.focusMode && this.viewMode === 'read') {
+      // Focus mode works in both modes; this branch is intentionally only a no-op guard.
+    }
+  }
+
+  openSettings(tab: 'general' | 'ai' = 'general'): void {
+    this.settingsTab = tab;
+    this.settingsOpen = true;
+  }
+
+  closeSettings(): void {
+    this.settingsOpen = false;
+  }
+
+  openNewFileModal(kind: 'markdown' | 'json' | 'text' = 'markdown'): void {
+    if (!this.workspace) return;
+    this.newFileKind = kind;
+    this.newFileOpen = true;
+  }
+
+  closeNewFileModal(): void {
+    this.newFileOpen = false;
+  }
+
+  /** Shows a blocking conflict dialog for a document and hides lesser modals. */
+  openConflict(id: string): void {
+    this.settingsOpen = false;
+    this.newFileOpen = false;
+    this.conflictDocId = id;
+  }
+
+  dismissConflict(): void {
+    this.conflictDocId = null;
+  }
+
+  async openLastWorkspace(): Promise<void> {
+    const path = readLastWorkspace();
+    if (!path) return;
+    this.loadingWorkspace = true;
+    try {
+      const tree = await openWorkspaceApi(path);
+      this.workspace = tree;
+    } catch {
+      forgetLastWorkspace();
+    } finally {
+      this.loadingWorkspace = false;
+    }
+  }
+
+  async openWorkspaceAt(path: string): Promise<boolean> {
+    this.loadingWorkspace = true;
+    try {
+      const tree = await openWorkspaceApi(path);
+      this.docs = [];
+      this.activeId = null;
+      this.viewMode = 'write';
+      this.focusMode = false;
+      this.conflictDocId = null;
+      this.workspace = tree;
+      rememberLastWorkspace(tree.root);
+      this.clearAllSaveTimers();
+      this.saveQueues.clear();
+      return true;
+    } catch (error) {
+      this.toast('error', errorMessage(error));
+      return false;
+    } finally {
+      this.loadingWorkspace = false;
+    }
+  }
+
+  async refreshTree(): Promise<void> {
+    if (!this.workspace || this.treeLoading) return;
+    this.treeLoading = true;
+    try {
+      this.workspace = await listTree();
+    } catch (error) {
+      this.toast('error', errorMessage(error));
+    } finally {
+      this.treeLoading = false;
+    }
+  }
+
+  async openFile(node: FileNode): Promise<void> {
+    if (node.isDir) return;
+    if (node.kind === 'other') {
+      this.toast('info', `「${node.name}」不是可编辑的 Markdown、JSON 或文本文件。`);
+      return;
+    }
+    const existing = this.docs.find((doc) => doc.path === node.path);
+    if (existing) {
+      this.activateDoc(existing.id);
+      return;
+    }
+    if (this.openingPaths.has(node.path)) return;
+    this.openingPaths.add(node.path);
+    try {
+      const disk = await readTextFile(node.path);
+      // The workspace may have been switched while the read was in flight.
+      if (!this.workspace || !disk.path.startsWith(this.workspace.root)) return;
+      if (this.docs.some((doc) => doc.path === disk.path)) {
+        const duplicate = this.docs.find((doc) => doc.path === disk.path);
+        if (duplicate) this.activateDoc(duplicate.id);
+        return;
+      }
+      const tab: DocTab = {
+        id: disk.path,
+        path: disk.path,
+        name: disk.name,
+        relativePath: disk.relativePath,
+        kind: disk.kind,
+        content: disk.content,
+        savedContent: disk.content,
+        revision: disk.revision,
+        size: disk.size,
+        modifiedMs: disk.modifiedMs,
+        dirty: false,
+        saving: false,
+        savedAt: null,
+        saveError: null,
+        conflict: null,
+      };
+      this.docs.push(tab);
+      this.activeId = tab.id;
+      if (tab.kind !== 'markdown') this.viewMode = 'write';
+    } catch (error) {
+      this.toast('error', errorMessage(error));
+    } finally {
+      this.openingPaths.delete(node.path);
+    }
+  }
+
+  activateDoc(id: string): void {
+    const doc = this.findDoc(id);
+    if (!doc) return;
+    this.activeId = id;
+    if (doc.kind !== 'markdown') this.viewMode = 'write';
+    void this.checkExternalActive();
+  }
+
+  closeConflictDialogFor(id: string): void {
+    if (this.conflictDocId === id) this.conflictDocId = null;
+  }
+
+  /** Close a tab only after its buffer is safely on disk. */
+  async requestCloseDoc(id: string): Promise<void> {
+    const doc = this.findDoc(id);
+    if (!doc) return;
+    if (doc.conflict) {
+      this.activeId = id;
+      this.openConflict(id);
+      return;
+    }
+    this.clearSaveTimer(id);
+    if (doc.dirty) await this.saveDoc(id, true);
+    const latest = this.findDoc(id);
+    if (!latest) return;
+    if (latest.dirty || latest.saving || latest.conflict) {
+      if (latest.conflict) this.openConflict(id);
+      return;
+    }
+    this.removeDoc(id);
+  }
+
+  /** Used only after explicit user confirmation for a conflict/missing file. */
+  forceCloseDoc(id: string): void {
+    this.removeDoc(id);
+  }
+
+  private removeDoc(id: string): void {
+    const index = this.docs.findIndex((doc) => doc.id === id);
+    if (index < 0) return;
+    this.clearSaveTimer(id);
+    this.docs.splice(index, 1);
+    if (this.conflictDocId === id) this.conflictDocId = null;
+    if (this.activeId === id) {
+      const next = this.docs[Math.min(index, this.docs.length - 1)] ?? null;
+      this.activeId = next?.id ?? null;
+      if (!next || next.kind !== 'markdown') this.viewMode = 'write';
+      if (!next) this.focusMode = false;
+      if (next) void this.checkExternalActive();
+    }
+  }
+
+  setViewMode(mode: 'write' | 'read'): void {
+    const doc = this.activeDoc;
+    if (!doc || doc.kind !== 'markdown') {
+      this.viewMode = 'write';
+      return;
+    }
+    this.viewMode = mode;
+  }
+
+  updateDocContent(id: string, content: string): void {
+    const doc = this.findDoc(id);
+    if (!doc) return;
+    if (doc.content === content) return;
+    doc.content = content;
+    doc.dirty = content !== doc.savedContent;
+    if (doc.saveError) doc.saveError = null;
+    if (doc.dirty && !doc.conflict && this.preferences.autoSave) this.scheduleSave(id);
+  }
+
+  /**
+   * Replaces an entire buffer for an explicit user action such as accepting an
+   * AI proposal or formatting. CodeMirror keeps this as one undoable change.
+   */
+  replaceDocumentContent(id: string, content: string): boolean {
+    const doc = this.findDoc(id);
+    if (!doc) return false;
+    if (doc.conflict) {
+      this.openConflict(id);
+      return false;
+    }
+    if (doc.content === content) return true;
+    const replaced = editorRegistry.replaceContent(id, content, true);
+    if (!replaced || this.findDoc(id)?.content !== content) {
+      this.updateDocContent(id, content);
+    }
+    return true;
+  }
+
+  private clearSaveTimer(id: string): void {
+    const timer = this.saveTimers.get(id);
+    if (timer) window.clearTimeout(timer);
+    this.saveTimers.delete(id);
+  }
+
+  private clearAllSaveTimers(): void {
+    for (const timer of this.saveTimers.values()) window.clearTimeout(timer);
+    this.saveTimers.clear();
+  }
+
+  private scheduleSave(id: string): void {
+    const doc = this.findDoc(id);
+    if (!doc || !doc.dirty || doc.conflict) return;
+    this.clearSaveTimer(id);
+    const timer = window.setTimeout(() => {
+      this.saveTimers.delete(id);
+      void this.saveDoc(id, false);
+    }, 800);
+    this.saveTimers.set(id, timer);
+  }
+
+  /** Saves a dirty buffer, waiting for any in-flight save and retrying if it changed. */
+  async saveDoc(id: string, manual = false): Promise<void> {
+    if (manual) this.clearSaveTimer(id);
+    let guard = 0;
+    while (guard++ < 8) {
+      const doc = this.findDoc(id);
+      if (!doc) return;
+      if (doc.conflict) {
+        if (manual) this.openConflict(id);
+        return;
+      }
+      if (!doc.dirty && !doc.saving) return;
+      const inFlight = this.saveQueues.get(id);
+      if (inFlight) {
+        await inFlight;
+        continue;
+      }
+      const task = this.performSave(id);
+      this.saveQueues.set(id, task);
+      await task;
+      this.saveQueues.delete(id);
+      const afterTask = this.findDoc(id);
+      if (afterTask?.saveError || afterTask?.conflict) return;
+    }
+    const after = this.findDoc(id);
+    if (after && after.dirty && !after.conflict) {
+      if (this.preferences.autoSave) this.scheduleSave(id);
+    }
+  }
+
+  private async performSave(id: string): Promise<void> {
+    const doc = this.findDoc(id);
+    if (!doc || doc.conflict || (!doc.dirty && !doc.saving)) return;
+    if (!doc.dirty) return;
+    doc.saving = true;
+    doc.saveError = null;
+    const sendingContent = doc.content;
+    const expected = doc.revision;
+    try {
+      const outcome: SaveOutcome = await saveTextFile(doc.path, sendingContent, expected);
+      const current = this.findDoc(id);
+      if (!current) return;
+      current.saving = false;
+      if (!outcome.saved) {
+        current.conflict = {
+          kind: 'changed',
+          diskRevision: outcome.conflictRevision ?? null,
+          diskModifiedMs: null,
+          detectedAt: Date.now(),
+        };
+        this.openConflict(id);
+        return;
+      }
+      current.revision = outcome.revision ?? expected;
+      current.modifiedMs = outcome.modifiedMs ?? current.modifiedMs;
+      current.size = new TextEncoder().encode(sendingContent).length;
+      current.savedContent = sendingContent;
+      current.savedAt = Date.now();
+      current.dirty = current.content !== current.savedContent;
+      current.saveError = null;
+    } catch (error) {
+      const current = this.findDoc(id);
+      if (!current) return;
+      current.saving = false;
+      const parsed: ApiErrorShape = parseApiError(error);
+      if (parsed.code === 'FILE_NOT_FOUND') {
+        current.conflict = {
+          kind: 'missing',
+          diskRevision: null,
+          diskModifiedMs: null,
+          detectedAt: Date.now(),
+        };
+        this.openConflict(id);
+      } else {
+        current.saveError = parsed.message;
+      }
+    }
+  }
+
+  async saveActive(manual = true): Promise<void> {
+    const doc = this.activeDoc;
+    if (!doc) {
+      if (manual) this.toast('info', '当前没有打开的文档。');
+      return;
+    }
+    if (doc.conflict) {
+      this.openConflict(doc.id);
+      return;
+    }
+    await this.saveDoc(doc.id, manual);
+    const after = this.findDoc(doc.id);
+    if (manual && after?.saveError) {
+      this.toast('error', `保存失败：${after.saveError}`);
+      return;
+    }
+    if (manual && after && !after.dirty && !after.conflict) {
+      this.toast('success', '已保存到本地文件');
+    }
+  }
+
+  /** Save every dirty document before switching folder or quitting. */
+  async ensureAllSaved(): Promise<boolean> {
+    for (const doc of [...this.docs]) {
+      if (doc.conflict) return false;
+      if (doc.dirty) await this.saveDoc(doc.id, true);
+    }
+    return !this.hasUnsavedWork;
+  }
+
+  /**
+   * Poll the active document for on-disk changes. Clean documents reload
+   * automatically; dirty documents enter an explicit conflict flow.
+   */
+  async checkExternalActive(): Promise<void> {
+    const doc = this.activeDoc;
+    if (!doc || doc.saving) return;
+    const id = doc.id;
+    const baseRevision = doc.revision;
+    let snapshot: FileSnapshot;
+    try {
+      snapshot = await getFileSnapshot(doc.path);
+    } catch {
+      return;
+    }
+    const current = this.findDoc(id);
+    if (!current || current.saving || current.conflict) return;
+    if (current.revision !== baseRevision) return;
+    if (!snapshot.exists) {
+      current.conflict = {
+        kind: 'missing',
+        diskRevision: null,
+        diskModifiedMs: null,
+        detectedAt: Date.now(),
+      };
+      this.openConflict(id);
+      return;
+    }
+    if (snapshot.revision === current.revision) return;
+    if (current.dirty) {
+      current.conflict = {
+        kind: 'changed',
+        diskRevision: snapshot.revision ?? null,
+        diskModifiedMs: snapshot.modifiedMs ?? null,
+        detectedAt: Date.now(),
+      };
+      this.openConflict(id);
+      return;
+    }
+    if (current.dirty || current.revision !== baseRevision) return;
+    try {
+      const disk = await readTextFile(current.path);
+      const latest = this.findDoc(id);
+      if (!latest || latest.dirty || latest.conflict) return;
+      if (latest.revision !== baseRevision) return;
+      this.applyDiskDocument(latest, disk);
+      this.toast('info', `已载入磁盘上的新版本：${disk.name}`);
+    } catch (error) {
+      const parsed = parseApiError(error);
+      if (parsed.code === 'FILE_NOT_FOUND') {
+        const latest = this.findDoc(id);
+        if (latest && !latest.conflict) {
+          latest.conflict = {
+            kind: 'missing',
+            diskRevision: null,
+            diskModifiedMs: null,
+            detectedAt: Date.now(),
+          };
+          this.openConflict(id);
+        }
+      }
+      // Other transient read errors are retried on the next poll.
+    }
+  }
+
+  private applyDiskDocument(doc: DocTab, disk: FileDocument): void {
+    doc.name = disk.name;
+    doc.relativePath = disk.relativePath;
+    doc.kind = disk.kind;
+    doc.content = disk.content;
+    doc.savedContent = disk.content;
+    doc.revision = disk.revision;
+    doc.size = disk.size;
+    doc.modifiedMs = disk.modifiedMs;
+    doc.dirty = false;
+    doc.saveError = null;
+    doc.conflict = null;
+    doc.savedAt = null;
+    const replaced = editorRegistry.replaceContent(doc.id, disk.content);
+    if (replaced) {
+      // Programmatic replace is not a user edit; restore clean state afterward.
+      queueMicrotask(() => {
+        const latest = this.findDoc(doc.id);
+        if (latest && latest.content === latest.savedContent) latest.dirty = false;
+      });
+    }
+  }
+
+  async reloadDiskVersion(id: string): Promise<void> {
+    const doc = this.findDoc(id);
+    if (!doc) return;
+    try {
+      const disk = await readTextFile(doc.path);
+      this.applyDiskDocument(doc, disk);
+      this.closeConflictDialogFor(id);
+      this.toast('info', '已重新载入磁盘版本');
+    } catch (error) {
+      const parsed = parseApiError(error);
+      if (parsed.code === 'FILE_NOT_FOUND') {
+        doc.conflict = {
+          kind: 'missing',
+          diskRevision: null,
+          diskModifiedMs: null,
+          detectedAt: Date.now(),
+        };
+      }
+      this.toast('error', parsed.message);
+    }
+  }
+
+  async keepLocalVersion(id: string): Promise<void> {
+    const doc = this.findDoc(id);
+    if (!doc || !doc.conflict) return;
+    const conflict: ConflictState = { ...doc.conflict };
+    const contentToKeep = doc.content;
+    try {
+      const outcome =
+        conflict.kind === 'missing'
+          ? await restoreTextFile(doc.path, contentToKeep)
+          : await saveTextFile(
+              doc.path,
+              contentToKeep,
+              conflict.diskRevision ?? doc.revision,
+            );
+      if (!outcome.saved) {
+        const latest = this.findDoc(id);
+        if (latest) {
+          latest.conflict = {
+            kind: 'changed',
+            diskRevision: outcome.conflictRevision ?? null,
+            diskModifiedMs: null,
+            detectedAt: Date.now(),
+          };
+        }
+        this.toast('error', '保存时文件又发生了变化，请再确认一次。');
+        return;
+      }
+      const latest = this.findDoc(id);
+      if (!latest) return;
+      latest.savedContent = contentToKeep;
+      latest.revision = outcome.revision ?? latest.revision;
+      latest.modifiedMs = outcome.modifiedMs ?? latest.modifiedMs;
+      latest.size = new TextEncoder().encode(contentToKeep).length;
+      latest.dirty = latest.content !== latest.savedContent;
+      latest.savedAt = Date.now();
+      latest.saveError = null;
+      latest.conflict = null;
+      this.closeConflictDialogFor(id);
+      this.toast('success', '已保留你的内容并写入磁盘');
+    } catch (error) {
+      this.toast('error', errorMessage(error));
+    }
+  }
+
+  async createFile(name: string, kind: 'markdown' | 'json' | 'text'): Promise<boolean> {
+    if (!this.workspace) return false;
+    try {
+      const node = await createTextFile(name, kind);
+      await this.refreshTree();
+      await this.openFile(node);
+      return true;
+    } catch (error) {
+      this.toast('error', errorMessage(error));
+      return false;
+    }
+  }
+
+  // Kept for utility callers that only need a clean buffer accepted from disk.
+  acceptExternalDocument(doc: DocTab, disk: FileDocument): void {
+    this.applyDiskDocument(doc, disk);
+  }
+}
+
+export const app = new AppState();

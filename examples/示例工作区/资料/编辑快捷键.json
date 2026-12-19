@@ -1,0 +1,11 @@
+{
+  "app": "简墨",
+  "version": "0.1.0",
+  "shortcuts": [
+    { "action": "保存", "mac": "⌘S", "windows": "Ctrl+S" },
+    { "action": "切换阅读/写作", "mac": "⌘E", "windows": "Ctrl+E" },
+    { "action": "新建文件", "mac": "⌘N", "windows": "Ctrl+N" },
+    { "action": "专注模式", "mac": "⌘⇧F", "windows": "Ctrl+Shift+F" }
+  ],
+  "files": "始终保存在原文件夹"
+}

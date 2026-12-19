@@ -1,0 +1,36 @@
+
+> jianmo@0.1.0 build
+> vite build
+
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 236 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                           0.64 kB │ gzip:   0.38 kB
+dist/assets/EditorPane-DzUbY1vn.css       0.79 kB │ gzip:   0.38 kB
+dist/assets/MarkdownView-D0FoNo2m.css     6.38 kB │ gzip:   1.64 kB
+dist/assets/AiPanel-ClPuFRVQ.css         20.16 kB │ gzip:   3.84 kB
+dist/assets/SettingsModal-l3NUxLJt.css   21.03 kB │ gzip:   3.84 kB
+dist/assets/index-Cm4qWgv1.css           50.78 kB │ gzip:  10.29 kB
+dist/assets/ai.svelte-CWN9qmYq.js         4.33 kB │ gzip:   1.74 kB
+dist/assets/window-Ca0AsC7V.js           14.62 kB │ gzip:   3.55 kB
+dist/assets/SettingsModal-DTNM8YEj.js    25.86 kB │ gzip:   8.66 kB
+dist/assets/AiPanel-C_GADYs3.js          38.98 kB │ gzip:  13.79 kB
+dist/assets/standalone-CLAQpjBD.js       83.23 kB │ gzip:  27.10 kB
+dist/assets/index-DdHse_qv.js           122.61 kB │ gzip:  42.76 kB
+dist/assets/postcss-Cc93Scse.js         158.56 kB │ gzip:  44.10 kB
+dist/assets/html-3HPLWScq.js            163.03 kB │ gzip:  51.38 kB
+dist/assets/estree-BSXShR4g.js          217.58 kB │ gzip:  63.10 kB
+dist/assets/MarkdownView-BLCk_PNf.js    225.17 kB │ gzip:  84.46 kB
+dist/assets/markdown-BUCQ6LcX.js        273.86 kB │ gzip:  91.96 kB
+dist/assets/babel-C7s1Jvcs.js           319.05 kB │ gzip:  80.48 kB
+dist/assets/EditorPane-DxFNzris.js      556.40 kB │ gzip: 192.03 kB
+dist/assets/typescript-CgNYIrui.js      890.82 kB │ gzip: 208.45 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 442ms

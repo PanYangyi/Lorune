@@ -1,0 +1,159 @@
+import { Channel, invoke } from '@tauri-apps/api/core';
+import { open } from '@tauri-apps/plugin-dialog';
+import type {
+  AiStreamEvent,
+  AiStreamRequest,
+  AiWireMessage,
+  ConnectionTestResult,
+  FileDocument,
+  FileMeta,
+  FileNode,
+  FileSnapshot,
+  ModelInfo,
+  ProviderConfig,
+  ProviderRef,
+  SaveOutcome,
+  WorkspaceTree,
+} from './types';
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+export function providerRef(provider: ProviderConfig): ProviderRef {
+  return {
+    id: provider.id,
+    name: provider.name,
+    protocol: provider.protocol,
+    baseUrl: provider.baseUrl,
+    model: provider.model,
+    maxTokens: provider.maxTokens ?? null,
+    requiresKey: provider.requiresKey,
+    supportsTools: provider.supportsTools,
+  };
+}
+
+export async function chooseWorkspaceFolder(): Promise<string | null> {
+  const selected = await open({
+    directory: true,
+    multiple: false,
+    title: '选择写作文件夹',
+    buttonLabel: '打开文件夹',
+  });
+  return typeof selected === 'string' ? selected : null;
+}
+
+export function openWorkspace(path: string): Promise<WorkspaceTree> {
+  return invoke<WorkspaceTree>('open_workspace', { path });
+}
+
+export function listTree(): Promise<WorkspaceTree> {
+  return invoke<WorkspaceTree>('list_tree');
+}
+
+export function readTextFile(path: string): Promise<FileDocument> {
+  return invoke<FileDocument>('read_text_file', { path });
+}
+
+export function saveTextFile(
+  path: string,
+  content: string,
+  expectedRevision: string,
+): Promise<SaveOutcome> {
+  return invoke<SaveOutcome>('save_text_file', { path, content, expectedRevision });
+}
+
+export function createTextFile(name: string, kind: 'markdown' | 'json' | 'text'): Promise<FileNode> {
+  return invoke<FileNode>('create_text_file', { name, kind });
+}
+
+export function restoreTextFile(path: string, content: string): Promise<SaveOutcome> {
+  return invoke<SaveOutcome>('restore_text_file', { path, content });
+}
+
+export function getFileMeta(path: string): Promise<FileMeta> {
+  return invoke<FileMeta>('get_file_meta', { path });
+}
+
+export function getFileSnapshot(path: string): Promise<FileSnapshot> {
+  return invoke<FileSnapshot>('get_file_snapshot', { path });
+}
+
+export function openExternalUrl(url: string): Promise<void> {
+  return invoke<void>('open_external_url', { url });
+}
+
+export function aiHasApiKey(providerId: string): Promise<boolean> {
+  return invoke<boolean>('ai_has_api_key', { providerId });
+}
+
+export function aiSetApiKey(providerId: string, apiKey: string): Promise<void> {
+  return invoke<void>('ai_set_api_key', { providerId, apiKey });
+}
+
+export function aiDeleteApiKey(providerId: string): Promise<void> {
+  return invoke<void>('ai_delete_api_key', { providerId });
+}
+
+export function aiTestConnection(
+  provider: ProviderRef,
+  apiKey?: string,
+): Promise<ConnectionTestResult> {
+  return invoke<ConnectionTestResult>('ai_test_connection', { provider, apiKey: apiKey ?? null });
+}
+
+export function aiListModels(provider: ProviderRef, apiKey?: string): Promise<ModelInfo[]> {
+  return invoke<ModelInfo[]>('ai_list_models', { provider, apiKey: apiKey ?? null });
+}
+
+export function aiCancel(requestId: string): Promise<boolean> {
+  return invoke<boolean>('ai_cancel', { requestId });
+}
+
+export function aiStream(
+  request: AiStreamRequest,
+  onEvent: (event: AiStreamEvent) => void,
+): { channel: Channel<AiStreamEvent>; promise: Promise<void> } {
+  const channel = new Channel<AiStreamEvent>();
+  channel.onmessage = onEvent;
+  const promise = invoke<void>('ai_stream', { request, onEvent: channel });
+  return { channel, promise };
+}
+
+export function aiLoadChatHistory(key: string): Promise<string | null> {
+  return invoke<string | null>('ai_load_chat_history', { key });
+}
+
+export function aiSaveChatHistory(key: string, content: string): Promise<void> {
+  return invoke<void>('ai_save_chat_history', { key, content });
+}
+
+export function aiClearChatHistory(key: string): Promise<void> {
+  return invoke<void>('ai_clear_chat_history', { key });
+}
+
+/** Convert Tauri's rejection (object or string) into a readable message + code. */
+export function parseApiError(error: unknown): { code: string; message: string } {
+  if (error && typeof error === 'object') {
+    const candidate = error as { code?: unknown; message?: unknown };
+    const message = typeof candidate.message === 'string' ? candidate.message : null;
+    const code = typeof candidate.code === 'string' ? candidate.code : 'ERROR';
+    if (message) return { code, message };
+  }
+  if (typeof error === 'string') {
+    try {
+      return parseApiError(JSON.parse(error));
+    } catch {
+      return { code: 'ERROR', message: error };
+    }
+  }
+  return { code: 'ERROR', message: '操作失败，请稍后重试。' };
+}
+
+export function errorMessage(error: unknown): string {
+  return parseApiError(error).message;
+}
+
+export function wireMessage(message: AiWireMessage): AiWireMessage {
+  return message;
+}
