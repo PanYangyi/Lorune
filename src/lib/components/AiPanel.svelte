@@ -308,10 +308,10 @@
             <span class="art-orbit orbit-two"></span>
             <span class="art-core"><Icon name="sparkles" size={22} /></span>
           </div>
-          <h3>一起读，慢慢写。</h3>
+          <h3>可以帮你做什么</h3>
           <p>
-            我在旁边陪你想，不会擅自改动文档。<br />
-            想改稿时，我会先把建议放在你面前。
+            回答会依据当前文档和选区。<br />
+            修改文档前，会先给出可审批的建议。
           </p>
           <div class="suggestion-label">从一件小事开始</div>
           <div class="suggestions">
@@ -1273,7 +1273,7 @@
   .mode-button.active {
     background: var(--surface-raised);
     color: var(--accent-strong);
-    box-shadow: 0 1px 4px rgba(50, 40, 20, 0.1);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
   }
 
   .mode-button:disabled {

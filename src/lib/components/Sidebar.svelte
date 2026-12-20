@@ -1,8 +1,8 @@
 <script lang="ts">
   import { app } from '../state/app.svelte';
-  import { chooseAndOpenFolder, refreshWorkspace } from '../actions';
+  import { chooseAndAddFolders, refreshWorkspace } from '../actions';
   import { truncateMiddle } from '../utils/text';
-  import type { FileNode } from '../types';
+  import type { FileNode, WorkspaceTree } from '../types';
   import Icon from './Icon.svelte';
 
   interface Row {
@@ -12,66 +12,82 @@
     hasChildren: boolean;
   }
 
+  interface RootGroup {
+    tree: WorkspaceTree;
+    rows: Row[];
+    collapsed: boolean;
+  }
+
   let query = $state('');
   let expanded = $state<Record<string, boolean>>({});
-  let lastRoot: string | null = null;
+  let collapsed = $state<Record<string, boolean>>({});
   let treeScroll = $state<HTMLElement | null>(null);
+  const initializedRoots = new Set<string>();
 
   const trimmedQuery = $derived(query.trim().toLowerCase());
   const filtering = $derived(trimmedQuery.length > 0);
+  const totalFiles = $derived(app.workspaces.reduce((sum, tree) => sum + tree.fileCount, 0));
 
+  // Each folder keeps its own expansion state. A newly added, reasonably sized
+  // folder opens its top-level directories once, without disturbing other roots.
   $effect(() => {
-    const root = app.workspace?.root ?? null;
-    if (root === lastRoot) return;
-    lastRoot = root;
-    query = '';
-    const next: Record<string, boolean> = {};
-    const tree = app.workspace;
-    if (tree && tree.fileCount <= 100) {
-      for (const entry of tree.entries) if (entry.isDir) next[entry.path] = true;
-    }
-    expanded = next;
-    if (treeScroll) treeScroll.scrollTop = 0;
-  });
-
-  const rows = $derived.by<Row[]>(() => {
-    const tree = app.workspace;
-    if (!tree) return [];
-    const result: Row[] = [];
-
-    const collect = (nodes: FileNode[], depth: number, target: Row[]): boolean => {
-      let anyMatched = false;
-      for (const node of nodes) {
-        const selfMatch =
-          !filtering ||
-          node.name.toLowerCase().includes(trimmedQuery) ||
-          node.relativePath.toLowerCase().includes(trimmedQuery);
-        if (node.isDir) {
-          const children = node.children ?? [];
-          const childRows: Row[] = [];
-          const descendantMatched = children.length
-            ? collect(children, depth + 1, childRows)
-            : false;
-          const show = !filtering || selfMatch || descendantMatched;
-          if (!show) continue;
-          const isExpanded = filtering ? true : Boolean(expanded[node.path]);
-          target.push({
-            node,
-            depth,
-            expanded: isExpanded,
-            hasChildren: children.length > 0,
-          });
-          if (isExpanded && children.length > 0) target.push(...childRows);
-          anyMatched = true;
-        } else if (selfMatch) {
-          target.push({ node, depth, expanded: false, hasChildren: false });
-          anyMatched = true;
+    const additions: Record<string, boolean> = {};
+    let changed = false;
+    for (const tree of app.workspaces) {
+      if (initializedRoots.has(tree.root)) continue;
+      initializedRoots.add(tree.root);
+      if (tree.fileCount <= 100) {
+        for (const entry of tree.entries) {
+          if (entry.isDir) {
+            additions[entry.path] = true;
+            changed = true;
+          }
         }
       }
-      return anyMatched;
-    };
+    }
+    if (changed) expanded = { ...expanded, ...additions };
+  });
 
-    collect(tree.entries, 0, result);
+  const groups = $derived.by<RootGroup[]>(() => {
+    const result: RootGroup[] = [];
+    for (const tree of app.workspaces) {
+      const rows: Row[] = [];
+
+      const collect = (nodes: FileNode[], depth: number, target: Row[]): boolean => {
+        let anyMatched = false;
+        for (const node of nodes) {
+          const selfMatch =
+            !filtering ||
+            node.name.toLowerCase().includes(trimmedQuery) ||
+            node.relativePath.toLowerCase().includes(trimmedQuery);
+          if (node.isDir) {
+            const children = node.children ?? [];
+            const childRows: Row[] = [];
+            const descendantMatched = children.length
+              ? collect(children, depth + 1, childRows)
+              : false;
+            if (filtering && !selfMatch && !descendantMatched) continue;
+            const isExpanded = filtering ? true : Boolean(expanded[node.path]);
+            target.push({
+              node,
+              depth,
+              expanded: isExpanded,
+              hasChildren: children.length > 0,
+            });
+            if (isExpanded && children.length > 0) target.push(...childRows);
+            anyMatched = true;
+          } else if (selfMatch) {
+            target.push({ node, depth, expanded: false, hasChildren: false });
+            anyMatched = true;
+          }
+        }
+        return anyMatched;
+      };
+
+      collect(tree.entries, 0, rows);
+      if (filtering && rows.length === 0) continue;
+      result.push({ tree, rows, collapsed: !filtering && Boolean(collapsed[tree.root]) });
+    }
     return result;
   });
 
@@ -88,52 +104,52 @@
     await app.openFile(row.node);
   }
 
-  function iconFor(node: FileNode): 'folder' | 'folder-open' | 'file-text' | 'braces' | 'file' {
-    if (node.isDir) return expanded[node.path] || filtering ? 'folder-open' : 'folder';
-    if (node.kind === 'markdown') return 'file-text';
-    if (node.kind === 'json') return 'braces';
+  function toggleGroup(root: string): void {
+    if (filtering) return;
+    collapsed = { ...collapsed, [root]: !collapsed[root] };
+  }
+
+  function iconFor(row: Row): 'folder' | 'folder-open' | 'file-text' | 'braces' | 'file' {
+    if (row.node.isDir) return row.expanded ? 'folder-open' : 'folder';
+    if (row.node.kind === 'markdown') return 'file-text';
+    if (row.node.kind === 'json') return 'braces';
     return 'file';
   }
 
-  const rootPath = $derived(app.workspace ? truncateMiddle(app.workspace.root, 35) : '');
+  function clearFilter(): void {
+    query = '';
+  }
 </script>
 
-<aside class="sidebar" aria-label="文件栏">
-  <div class="workspace-header">
-    <div class="workspace-topline">
-      <span class="section-kicker">本地工作区</span>
+<aside class="sidebar" aria-label="工作区文件栏">
+  <div class="sidebar-head">
+    <span class="sidebar-title">工作区</span>
+    <div class="head-actions">
       <button
-        class="switch-workspace"
+        class="add-root"
         type="button"
-        title="打开另一个本地文件夹"
-        onclick={() => void chooseAndOpenFolder()}
+        title="添加一个或多个本地文件夹"
+        onclick={() => void chooseAndAddFolders()}
       >
-        <Icon name="folder-open" size={13} />
-        <span>切换</span>
+        <Icon name="plus" size={13} />
+        <span>添加文件夹</span>
+      </button>
+      <button
+        class="icon-btn icon-btn-sm"
+        type="button"
+        title="刷新所有文件夹"
+        aria-label="刷新所有文件夹"
+        disabled={app.workspaces.length === 0 || app.treeLoading}
+        onclick={() => void refreshWorkspace()}
+      >
+        <span class:spin={app.treeLoading}><Icon name="refresh" size={13} /></span>
       </button>
     </div>
-    {#if app.workspace}
-      <div class="workspace-card" title={app.workspace.root}>
-        <span class="workspace-emblem"><Icon name="folder-open" size={19} /></span>
-        <div class="workspace-copy">
-          <strong>{app.workspace.name}</strong>
-          <small>{rootPath}</small>
-        </div>
-      </div>
-    {:else}
-      <div class="workspace-card placeholder">
-        <span class="workspace-emblem"><Icon name="folder" size={19} /></span>
-        <div class="workspace-copy">
-          <strong>还没有文件夹</strong>
-          <small>文件只保存在你的电脑里</small>
-        </div>
-      </div>
-    {/if}
   </div>
 
   <div class="filter-row">
     <label class="filter-box">
-      <Icon name="search" size={14} />
+      <Icon name="search" size={13} />
       <input
         bind:value={query}
         type="search"
@@ -149,102 +165,113 @@
         }}
       />
       {#if query}
-        <button type="button" aria-label="清空筛选" title="清空筛选" onclick={() => (query = '')}>
-          <Icon name="x" size={12} />
+        <button type="button" aria-label="清空筛选" title="清空筛选" onclick={clearFilter}>
+          <Icon name="x" size={11} />
         </button>
       {/if}
     </label>
-    <button
-      class="new-file-button"
-      type="button"
-      title="新建文件"
-      aria-label="新建文件"
-      disabled={!app.workspace}
-      onclick={() => app.openNewFileModal()}
-    >
-      <Icon name="plus" size={17} />
-    </button>
   </div>
-
-  <div class="tree-head" class:filtering>
-    <span>{filtering ? `筛选结果 · ${rows.length}` : '文件'}</span>
-    <span class="tree-head-right">
-      {#if app.workspace}
-        <span>{app.workspace.fileCount} 个</span>
-      {/if}
-      <button
-        class="icon-btn icon-btn-sm"
-        class:spin-icon={app.treeLoading}
-        type="button"
-        title="刷新文件夹"
-        aria-label="刷新文件夹"
-        disabled={!app.workspace || app.treeLoading}
-        onclick={() => void refreshWorkspace()}
-      >
-        <Icon name="refresh" size={14} />
-      </button>
-    </span>
-  </div>
-
-  {#if app.workspace?.truncated}
-    <div class="truncated-note">文件夹内容较多，仅列出前 5000 项。</div>
-  {/if}
 
   <div class="tree-scroll" bind:this={treeScroll}>
-    {#if !app.workspace}
+    {#if app.workspaces.length === 0}
       <div class="empty-tree">
-        <div class="empty-tree-mark"><Icon name="folder" size={28} /></div>
-        <p>打开一个本地文件夹，<br />开始整理你的文字。</p>
-        <button class="btn btn-secondary btn-sm" type="button" onclick={() => void chooseAndOpenFolder()}>
-          选择文件夹
+        <Icon name="folder" size={26} />
+        <p>添加本地文件夹，<br />在一个工作区里同时查看它们。</p>
+        <button class="btn btn-secondary btn-sm" type="button" onclick={() => void chooseAndAddFolders()}>
+          添加文件夹
         </button>
       </div>
-    {:else if rows.length === 0}
+    {:else if groups.length === 0}
       <div class="empty-tree">
-        {#if filtering}
-          <div class="empty-tree-mark"><Icon name="search" size={26} /></div>
-          <p>没有找到与「{query.trim()}」<br />匹配的文件。</p>
-          <button class="btn btn-ghost btn-sm" type="button" onclick={() => (query = '')}>清空筛选</button>
-        {:else}
-          <div class="empty-tree-mark"><Icon name="file-plus" size={27} /></div>
-          <p>这个文件夹里还没有文本文件。<br />写下一篇，或放入已有的文档。</p>
-          <button class="btn btn-secondary btn-sm" type="button" onclick={() => app.openNewFileModal()}>
-            <Icon name="plus" size={13} /> 新建文件
-          </button>
-        {/if}
+        <Icon name="search" size={24} />
+        <p>没有找到与「{query.trim()}」匹配的文件。</p>
+        <button class="btn btn-ghost btn-sm" type="button" onclick={clearFilter}>清空筛选</button>
       </div>
     {:else}
-      <div class="tree" role="tree" aria-label="工作区文件">
-        {#each rows as row (row.node.path)}
-          <button
-            class="tree-row"
-            class:active={row.node.path === app.activeId}
-            class:dir={row.node.isDir}
-            class:unsupported={row.node.kind === 'other'}
-            class:depth-1={row.depth > 0}
-            style={`--depth:${row.depth}`}
-            type="button"
-            role="treeitem"
-            aria-expanded={row.node.isDir ? row.expanded : undefined}
-            aria-selected={row.node.path === app.activeId}
-            title={row.node.kind === 'other' ? `${row.node.name} · 暂不支持编辑` : row.node.relativePath}
-            onclick={() => void activateRow(row)}
-          >
-            <span class="chevron" class:open={row.expanded}>
-              {#if row.node.isDir && row.hasChildren}
-                <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} size={12} />
-              {:else}
-                <span class="chevron-spacer"></span>
+      {#if filtering}
+        <div class="tree-summary">筛选到 {groups.reduce((sum, group) => sum + group.rows.length, 0)} 项</div>
+      {:else}
+        <div class="tree-summary">{app.workspaces.length} 个文件夹 · {totalFiles} 个文件</div>
+      {/if}
+
+      <div class="root-list">
+        {#each groups as group (group.tree.root)}
+          <section class="group" aria-label={group.tree.name}>
+            <header class="group-head">
+              <button
+                class="group-toggle"
+                type="button"
+                aria-expanded={!group.collapsed}
+                disabled={filtering}
+                title={group.collapsed ? '展开文件夹' : '折叠文件夹'}
+                onclick={() => toggleGroup(group.tree.root)}
+              >
+                <span class="group-chevron">
+                  <Icon name={group.collapsed ? 'chevron-right' : 'chevron-down'} size={12} />
+                </span>
+                <Icon name={group.collapsed ? 'folder' : 'folder-open'} size={14} />
+                <span class="group-name">{group.tree.name}</span>
+              </button>
+              <div class="group-actions">
+                <button
+                  class="root-action"
+                  type="button"
+                  title={`在「${group.tree.name}」中新建文件`}
+                  aria-label={`在 ${group.tree.name} 中新建文件`}
+                  onclick={() => app.openNewFileModal('markdown', group.tree.root)}
+                >
+                  <Icon name="plus" size={14} />
+                </button>
+                <button
+                  class="root-action"
+                  type="button"
+                  title={`从工作区移除「${group.tree.name}」（不会删除硬盘上的文件）`}
+                  aria-label={`从工作区移除 ${group.tree.name}`}
+                  onclick={() => void app.removeWorkspace(group.tree.root)}
+                >
+                  <Icon name="x" size={13} />
+                </button>
+              </div>
+            </header>
+            <div class="group-path" title={group.tree.root}>{truncateMiddle(group.tree.root, 28)}</div>
+
+            {#if !group.collapsed}
+              {#if group.tree.truncated}
+                <p class="truncated-note">内容较多，仅列出前 5000 项。</p>
               {/if}
-            </span>
-            <span class="node-icon" class:folder={row.node.isDir} class:markdown={row.node.kind === 'markdown'} class:json={row.node.kind === 'json'}>
-              <Icon name={iconFor(row.node)} size={15} />
-            </span>
-            <span class="node-name">{row.node.name}</span>
-            {#if row.node.isDir && row.node.children?.length}
-              <span class="node-count">{row.node.children.length}</span>
+              {#if group.rows.length === 0}
+                <p class="empty-group">空文件夹</p>
+              {:else}
+                <div class="tree" role="tree" aria-label={`${group.tree.name} 中的文件`}>
+                  {#each group.rows as row (row.node.path)}
+                    <button
+                      class="tree-row"
+                      class:active={row.node.path === app.activeId}
+                      class:dir={row.node.isDir}
+                      class:unsupported={row.node.kind === 'other'}
+                      style={`--depth:${row.depth}`}
+                      type="button"
+                      role="treeitem"
+                      aria-expanded={row.node.isDir ? row.expanded : undefined}
+                      aria-selected={row.node.path === app.activeId}
+                      title={row.node.kind === 'other' ? `${row.node.name} · 暂不支持编辑` : row.node.relativePath}
+                      onclick={() => void activateRow(row)}
+                    >
+                      <span class="chevron" class:open={row.expanded}>
+                        {#if row.node.isDir && row.hasChildren}
+                          <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} size={11} />
+                        {/if}
+                      </span>
+                      <span class="node-icon">
+                        <Icon name={iconFor(row)} size={14} />
+                      </span>
+                      <span class="node-name">{row.node.name}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
             {/if}
-          </button>
+          </section>
         {/each}
       </div>
     {/if}
@@ -252,11 +279,17 @@
 
   <div class="sidebar-footer">
     <span class="local-note" title="所有文件直接读写本地文件夹，不上传到云端">
-      <Icon name="shield" size={13} />
-      <span>本地文件 · 不上传</span>
+      <Icon name="lock" size={11} />
+      <span>仅保存在本地</span>
     </span>
-    <button class="footer-settings" type="button" title="外观与编辑偏好" onclick={() => app.openSettings('general')}>
-      <Icon name="settings" size={14} />
+    <button
+      class="footer-settings"
+      type="button"
+      title="外观与编辑偏好"
+      aria-label="打开设置"
+      onclick={() => app.openSettings('general')}
+    >
+      <Icon name="sliders" size={13} />
     </button>
   </div>
 </aside>
@@ -265,8 +298,8 @@
   .sidebar {
     display: flex;
     flex-direction: column;
-    width: 264px;
-    min-width: 264px;
+    width: var(--sidebar-w);
+    min-width: var(--sidebar-w);
     height: 100%;
     overflow: hidden;
     border-right: 1px solid var(--border);
@@ -274,146 +307,82 @@
     user-select: none;
   }
 
-  .workspace-header {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 17px 14px 11px;
-  }
-
-  .workspace-topline {
+  .sidebar-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 0 3px;
+    padding: 16px 10px 9px 16px;
   }
 
-  .section-kicker {
-    color: var(--text-faint);
-    font-size: 10px;
+  .sidebar-title {
+    color: var(--text-strong);
+    font-size: 12px;
     font-weight: 650;
-    letter-spacing: 0.13em;
+    letter-spacing: 0.02em;
   }
 
-  .switch-workspace {
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+  }
+
+  .add-root {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     height: 25px;
     padding: 0 6px;
-    border-radius: 6px;
+    border-radius: 5px;
     color: var(--text-muted);
     font-size: 11px;
+    white-space: nowrap;
     transition:
-      color 0.15s ease,
-      background-color 0.15s ease;
+      background-color 0.12s ease,
+      color 0.12s ease;
   }
 
-  .switch-workspace:hover {
+  .add-root:hover {
     background: var(--surface-hover);
     color: var(--text-strong);
   }
 
-  .workspace-card {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    padding: 8px 10px;
-    border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
-    border-radius: 11px;
-    background: color-mix(in srgb, var(--surface) 71%, transparent);
-    box-shadow: 0 1px 0 color-mix(in srgb, var(--surface-raised) 60%, transparent) inset;
-  }
-
-  .workspace-card.placeholder {
-    border-style: dashed;
-    box-shadow: none;
-  }
-
-  .workspace-emblem {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 33px;
-    height: 33px;
-    flex: none;
-    border-radius: 9px;
-    background: var(--accent-soft);
-    color: var(--accent-strong);
-  }
-
-  .workspace-copy {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 1px;
-  }
-
-  .workspace-copy strong {
-    overflow: hidden;
-    color: var(--text-strong);
-    font-family: var(--font-serif);
-    font-size: 14px;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-    line-height: 1.4;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .workspace-copy small {
-    overflow: hidden;
-    color: var(--text-faint);
-    font-family: var(--font-mono);
-    font-size: 9.5px;
-    letter-spacing: -0.01em;
-    line-height: 1.45;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .filter-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 12px 10px;
+    padding: 0 12px 9px;
   }
 
   .filter-box {
     display: flex;
     align-items: center;
     gap: 6px;
-    flex: 1;
-    min-width: 0;
-    height: 31px;
+    height: 29px;
     padding: 0 8px;
     border: 1px solid transparent;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--surface) 70%, transparent);
+    border-radius: 6px;
+    background: var(--surface-hover);
     color: var(--text-faint);
     transition:
-      border-color 0.15s ease,
-      background-color 0.15s ease,
-      box-shadow 0.15s ease;
+      background-color 0.12s ease,
+      border-color 0.12s ease;
   }
 
   .filter-box:focus-within {
     border-color: var(--border-strong);
-    background: var(--field-bg);
-    box-shadow: 0 0 0 2px var(--focus-ring);
+    background: var(--bg);
   }
 
   .filter-box input {
     flex: 1;
+    width: 100%;
     min-width: 0;
     height: 100%;
+    padding: 0;
     border: 0;
-    outline: 0;
+    outline: none;
     background: transparent;
     color: var(--text);
-    font-size: 12px;
+    font-size: 11.5px;
   }
 
   .filter-box input::placeholder {
@@ -426,81 +395,127 @@
 
   .filter-box button {
     display: inline-flex;
-    padding: 3px;
-    border-radius: 4px;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
     color: var(--text-faint);
   }
 
   .filter-box button:hover {
-    color: var(--text-strong);
-  }
-
-  .new-file-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 31px;
-    height: 31px;
-    flex: none;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface-raised);
-    color: var(--accent-strong);
-    box-shadow: var(--shadow-soft);
-    transition:
-      background-color 0.15s ease,
-      transform 0.12s ease;
-  }
-
-  .new-file-button:hover:not(:disabled) {
-    background: var(--accent-soft);
-  }
-
-  .new-file-button:active:not(:disabled) {
-    transform: translateY(1px);
-  }
-
-  .tree-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 7px 14px 4px 18px;
-    color: var(--text-muted);
-    font-size: 10.5px;
-    font-weight: 650;
-    letter-spacing: 0.07em;
-  }
-
-  .tree-head-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--text-faint);
-    font-size: 10px;
-    font-weight: 500;
-    letter-spacing: 0.01em;
-  }
-
-  .spin-icon :global(.icon) {
-    animation: spin 0.9s linear infinite;
-  }
-
-  .truncated-note {
-    margin: 0 13px 5px;
-    padding: 6px 8px;
-    border: 1px solid var(--warning-soft);
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--warning-soft) 50%, transparent);
-    color: var(--warning);
-    font-size: 10.5px;
-    line-height: 1.4;
+    background: var(--surface-hover);
+    color: var(--text);
   }
 
   .tree-scroll {
     flex: 1;
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
-    padding: 0 8px 10px;
+    padding: 3px 6px 16px;
+  }
+
+  .tree-summary {
+    padding: 2px 10px 7px;
+    color: var(--text-faint);
+    font-size: 10.5px;
+    line-height: 1.4;
+  }
+
+  .group + .group {
+    margin-top: 9px;
+  }
+
+  .group-head {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 2px 0 5px;
+    border-radius: 5px;
+  }
+
+  .group-head:hover {
+    background: color-mix(in srgb, var(--surface-hover) 55%, transparent);
+  }
+
+  .group-toggle {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    gap: 4px;
+    min-width: 0;
+    height: 27px;
+    padding: 0 2px 0 0;
+    color: var(--text-strong);
+    font-size: 12px;
+    font-weight: 650;
+    text-align: left;
+  }
+
+  .group-toggle:disabled {
+    cursor: default;
+    opacity: 1;
+  }
+
+  .group-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 12px;
+    flex: none;
+    color: var(--text-faint);
+  }
+
+  .group-toggle > :global(svg) {
+    color: var(--text-muted);
+    flex: none;
+  }
+
+  .group-name {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .group-actions {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 1px;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+
+  .group-head:hover .group-actions,
+  .group-actions:focus-within {
+    opacity: 1;
+  }
+
+  .root-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 21px;
+    height: 21px;
+    border-radius: 4px;
+    color: var(--text-faint);
+  }
+
+  .root-action:hover {
+    background: var(--surface-hover);
+    color: var(--text-strong);
+  }
+
+  .group-path {
+    overflow: hidden;
+    margin: 0 8px 3px 22px;
+    color: var(--text-faint);
+    font-size: 10px;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .tree {
@@ -514,118 +529,86 @@
     align-items: center;
     gap: 4px;
     width: 100%;
-    min-width: 0;
-    height: 30px;
-    padding: 0 8px 0 calc(5px + var(--depth) * 14px);
-    border-radius: 7px;
-    color: var(--text-muted);
-    font-size: 12.5px;
+    height: 25px;
+    padding: 0 7px 0 calc(6px + var(--depth, 0) * 13px);
+    border-radius: 5px;
+    color: var(--text);
+    font-size: 12px;
     text-align: left;
     transition:
-      background-color 0.12s ease,
-      color 0.12s ease;
+      background-color 0.1s ease,
+      color 0.1s ease;
   }
 
   .tree-row:hover {
-    background: color-mix(in srgb, var(--surface-hover) 70%, transparent);
-    color: var(--text-strong);
+    background: var(--surface-hover);
   }
 
   .tree-row.active {
-    background: color-mix(in srgb, var(--accent-soft) 83%, transparent);
-    color: var(--accent-strong);
-    font-weight: 600;
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--text-strong);
+    font-weight: 560;
   }
 
   .tree-row.unsupported {
-    opacity: 0.52;
-  }
-
-  .tree-row.unsupported:hover {
-    opacity: 0.72;
+    opacity: 0.5;
   }
 
   .chevron {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 13px;
-    height: 20px;
+    width: 11px;
     flex: none;
     color: var(--text-faint);
-    transition: transform 0.15s ease;
-  }
-
-  .chevron-spacer {
-    display: block;
-    width: 12px;
   }
 
   .node-icon {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
     flex: none;
+    color: var(--text-faint);
+  }
+
+  .tree-row.active .node-icon,
+  .tree-row.dir .node-icon {
     color: var(--text-muted);
-  }
-
-  .node-icon.folder {
-    color: var(--warning);
-    opacity: 0.85;
-  }
-
-  .node-icon.markdown {
-    color: var(--accent);
-  }
-
-  .node-icon.json {
-    color: var(--warning);
   }
 
   .node-name {
     overflow: hidden;
     flex: 1;
     min-width: 0;
-    padding-left: 3px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .node-count {
-    padding-right: 2px;
+  .truncated-note,
+  .empty-group {
+    margin: 4px 8px 6px 22px;
     color: var(--text-faint);
-    font-family: var(--font-mono);
-    font-size: 9px;
-    font-weight: 400;
-    opacity: 0.8;
+    font-size: 10.5px;
+    line-height: 1.45;
+  }
+
+  .empty-group {
+    font-style: italic;
   }
 
   .empty-tree {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
-    padding: 32px 16px 20px;
-    color: var(--text-muted);
-    text-align: center;
-  }
-
-  .empty-tree-mark {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 52px;
-    height: 52px;
-    border: 1px dashed var(--border-strong);
-    border-radius: 17px;
-    background: color-mix(in srgb, var(--surface) 35%, transparent);
+    gap: 10px;
+    padding: 46px 22px 30px;
     color: var(--text-faint);
+    font-size: 12px;
+    line-height: 1.7;
+    text-align: center;
   }
 
   .empty-tree p {
     margin: 0;
-    font-size: 12px;
-    line-height: 1.75;
   }
 
   .sidebar-footer {
@@ -633,30 +616,32 @@
     align-items: center;
     justify-content: space-between;
     flex: none;
-    height: 38px;
-    padding: 0 12px 0 15px;
+    height: 33px;
+    padding: 0 11px 0 15px;
     border-top: 1px solid var(--border);
+    color: var(--text-faint);
+    font-size: 10.5px;
   }
 
   .local-note {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    color: var(--text-faint);
-    font-size: 10px;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
+    min-width: 0;
   }
 
   .footer-settings {
     display: inline-flex;
-    padding: 5px;
-    border-radius: 6px;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
     color: var(--text-faint);
   }
 
   .footer-settings:hover {
     background: var(--surface-hover);
-    color: var(--text-strong);
+    color: var(--text);
   }
 </style>

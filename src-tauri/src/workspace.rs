@@ -14,25 +14,44 @@ const MAX_TREE_ENTRIES: usize = 5_000;
 const MAX_TREE_DEPTH: usize = 12;
 
 pub struct WorkspaceState {
-    root: Mutex<Option<PathBuf>>,
+    roots: Mutex<Vec<PathBuf>>,
     write_lock: Mutex<()>,
 }
 
 impl WorkspaceState {
     pub fn new() -> Self {
         Self {
-            root: Mutex::new(None),
+            roots: Mutex::new(Vec::new()),
             write_lock: Mutex::new(()),
         }
     }
 
-    fn current_root(&self) -> ApiResult<PathBuf> {
-        self.root
-            .lock()
-            .map_err(|_| ApiError::new("STATE_ERROR", "工作区状态暂时不可用，请重试。"))?
-            .clone()
-            .ok_or_else(|| ApiError::new("NO_WORKSPACE", "请先打开一个本地文件夹。"))
+    fn roots(&self) -> ApiResult<Vec<PathBuf>> {
+        let roots = self.all_roots()?;
+        if roots.is_empty() {
+            return Err(ApiError::new(
+                "NO_WORKSPACE",
+                "请先打开至少一个本地文件夹。",
+            ));
+        }
+        Ok(roots)
     }
+
+    fn all_roots(&self) -> ApiResult<Vec<PathBuf>> {
+        self.roots
+            .lock()
+            .map(|roots| roots.clone())
+            .map_err(|_| ApiError::new("STATE_ERROR", "工作区状态暂时不可用，请重试。"))
+    }
+}
+
+/// Pick the most specific registered folder that contains a path. Nested
+/// folders are allowed, so the deepest root gives the useful relative path.
+fn containing_root<'a>(roots: &'a [PathBuf], canonical: &Path) -> Option<&'a PathBuf> {
+    roots
+        .iter()
+        .filter(|root| canonical.starts_with(root))
+        .max_by_key(|root| root.components().count())
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -315,28 +334,31 @@ fn friendly_io(error: &io::Error) -> String {
     }
 }
 
-fn ensure_in_workspace(root: &Path, path: &str) -> ApiResult<PathBuf> {
+/// Resolve a file and return `(canonical path, owning root)`. Access is granted
+/// only when the canonical target is inside at least one explicitly opened
+/// folder. This is the path fence shared by every file command.
+fn ensure_in_workspace(roots: &[PathBuf], path: &str) -> ApiResult<(PathBuf, PathBuf)> {
     let candidate = PathBuf::from(path);
     if !candidate.is_absolute() {
         return Err(ApiError::new("INVALID_PATH", "文件路径必须是绝对路径。"));
     }
     let canonical = fs::canonicalize(&candidate)
         .map_err(|e| ApiError::new("FILE_NOT_FOUND", format!("找不到文件：{}", friendly_io(&e))))?;
-    if !canonical.starts_with(root) {
+    let Some(root) = containing_root(roots, &canonical) else {
         return Err(ApiError::new(
             "OUTSIDE_WORKSPACE",
-            "出于安全考虑，只能访问当前工作区文件夹里的文件。",
+            "出于安全考虑，只能访问已加入工作区的文件夹里的文件。",
         ));
-    }
+    };
     if !canonical.is_file() {
         return Err(ApiError::new("NOT_A_FILE", "这个路径不是可编辑的文件。"));
     }
-    Ok(canonical)
+    Ok((canonical, root.clone()))
 }
 
 /// A missing file has no canonical path of its own, so guard its existing parent.
 /// Used only to re-create a document the user explicitly chose to keep after deletion.
-fn ensure_restorable_path(root: &Path, path: &str) -> ApiResult<PathBuf> {
+fn ensure_restorable_path(roots: &[PathBuf], path: &str) -> ApiResult<PathBuf> {
     let candidate = PathBuf::from(path);
     if !candidate.is_absolute() {
         return Err(ApiError::new("INVALID_PATH", "文件路径必须是绝对路径。"));
@@ -353,10 +375,10 @@ fn ensure_restorable_path(root: &Path, path: &str) -> ApiResult<PathBuf> {
             format!("找不到原文件夹：{}", friendly_io(&e)),
         )
     })?;
-    if !canonical_parent.starts_with(root) {
+    if containing_root(roots, &canonical_parent).is_none() {
         return Err(ApiError::new(
             "OUTSIDE_WORKSPACE",
-            "出于安全考虑，只能恢复当前工作区文件夹里的文件。",
+            "出于安全考虑，只能恢复已加入工作区文件夹里的文件。",
         ));
     }
     Ok(canonical_parent.join(name))
@@ -430,23 +452,41 @@ pub fn open_workspace(path: String, state: State<'_, WorkspaceState>) -> ApiResu
         return Err(ApiError::new("NOT_A_DIRECTORY", "请选择一个文件夹。"));
     }
     let tree = build_tree(&root)?;
-    *state
-        .root
+    let mut roots = state
+        .roots
         .lock()
-        .map_err(|_| ApiError::new("STATE_ERROR", "工作区状态暂时不可用，请重试。"))? = Some(root);
+        .map_err(|_| ApiError::new("STATE_ERROR", "工作区状态暂时不可用，请重试。"))?;
+    if !roots.iter().any(|existing| existing == &root) {
+        roots.push(root);
+    }
     Ok(tree)
 }
 
+/// Return all open folders in the order they were added. The frontend keeps
+/// this order and displays every tree at once, rather than switching a single
+/// "current" folder.
 #[tauri::command]
-pub fn list_tree(state: State<'_, WorkspaceState>) -> ApiResult<WorkspaceTree> {
-    let root = state.current_root()?;
-    build_tree(&root)
+pub fn list_workspaces(state: State<'_, WorkspaceState>) -> ApiResult<Vec<WorkspaceTree>> {
+    let roots = state.all_roots()?;
+    roots.iter().map(|root| build_tree(root)).collect()
+}
+
+#[tauri::command]
+pub fn remove_workspace(root: String, state: State<'_, WorkspaceState>) -> ApiResult<()> {
+    let candidate = PathBuf::from(&root);
+    let canonical = fs::canonicalize(&candidate).unwrap_or_else(|_| candidate.clone());
+    let mut roots = state
+        .roots
+        .lock()
+        .map_err(|_| ApiError::new("STATE_ERROR", "工作区状态暂时不可用，请重试。"))?;
+    roots.retain(|item| item != &canonical && item != &candidate);
+    Ok(())
 }
 
 #[tauri::command]
 pub fn read_text_file(path: String, state: State<'_, WorkspaceState>) -> ApiResult<FileDocument> {
-    let root = state.current_root()?;
-    let target = ensure_in_workspace(&root, &path)?;
+    let roots = state.roots()?;
+    let (target, root) = ensure_in_workspace(&roots, &path)?;
     let meta = fs::metadata(&target).map_err(|e| {
         ApiError::new(
             "READ_FAILED",
@@ -502,12 +542,12 @@ pub fn save_text_file(
             format!("文档超过 {} MB，无法保存。", MAX_FILE_BYTES / 1024 / 1024),
         ));
     }
-    let root = state.current_root()?;
+    let roots = state.roots()?;
     let _write_guard = state
         .write_lock
         .lock()
         .map_err(|_| ApiError::new("STATE_ERROR", "保存状态暂时不可用，请重试。"))?;
-    let target = ensure_in_workspace(&root, &path)?;
+    let (target, _root) = ensure_in_workspace(&roots, &path)?;
     save_if_revision_matches(&target, &content, &expected_revision)
 }
 
@@ -579,12 +619,12 @@ pub fn restore_text_file(
             format!("文档超过 {} MB，无法保存。", MAX_FILE_BYTES / 1024 / 1024),
         ));
     }
-    let root = state.current_root()?;
+    let roots = state.roots()?;
     let _write_guard = state
         .write_lock
         .lock()
         .map_err(|_| ApiError::new("STATE_ERROR", "保存状态暂时不可用，请重试。"))?;
-    let target = ensure_restorable_path(&root, &path)?;
+    let target = ensure_restorable_path(&roots, &path)?;
     match OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -689,11 +729,24 @@ fn validate_new_file_name(name: &str) -> ApiResult<()> {
 
 #[tauri::command]
 pub fn create_text_file(
+    root: String,
     name: String,
     kind: String,
     state: State<'_, WorkspaceState>,
 ) -> ApiResult<FileNode> {
-    let root = state.current_root()?;
+    let roots = state.roots()?;
+    let requested = PathBuf::from(&root);
+    let canonical_root = fs::canonicalize(&requested).unwrap_or_else(|_| requested.clone());
+    let root = roots
+        .iter()
+        .find(|item| *item == &canonical_root || *item == &requested)
+        .cloned()
+        .ok_or_else(|| {
+            ApiError::new(
+                "OUTSIDE_WORKSPACE",
+                "只能在你已加入工作区的文件夹里新建文件。",
+            )
+        })?;
     let _write_guard = state
         .write_lock
         .lock()
@@ -761,14 +814,14 @@ pub fn create_text_file(
 
 #[tauri::command]
 pub fn get_file_meta(path: String, state: State<'_, WorkspaceState>) -> ApiResult<FileMeta> {
-    let root = state.current_root()?;
+    let roots = state.roots()?;
     let candidate = PathBuf::from(&path);
     match fs::canonicalize(&candidate) {
         Ok(canonical) => {
-            if !canonical.starts_with(&root) {
+            if containing_root(&roots, &canonical).is_none() {
                 return Err(ApiError::new(
                     "OUTSIDE_WORKSPACE",
-                    "出于安全考虑，只能检查当前工作区里的文件。",
+                    "出于安全考虑，只能检查已加入工作区里的文件。",
                 ));
             }
             let meta = fs::metadata(&canonical).map_err(|e| {
@@ -791,7 +844,10 @@ pub fn get_file_meta(path: String, state: State<'_, WorkspaceState>) -> ApiResul
             })
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            if is_plain_candidate_inside(&root, &candidate) {
+            if roots
+                .iter()
+                .any(|root| is_plain_candidate_inside(root, &candidate))
+            {
                 Ok(FileMeta {
                     exists: false,
                     size: None,
@@ -800,7 +856,7 @@ pub fn get_file_meta(path: String, state: State<'_, WorkspaceState>) -> ApiResul
             } else {
                 Err(ApiError::new(
                     "OUTSIDE_WORKSPACE",
-                    "出于安全考虑，只能检查当前工作区里的文件。",
+                    "出于安全考虑，只能检查已加入工作区里的文件。",
                 ))
             }
         }
@@ -816,10 +872,13 @@ pub fn get_file_snapshot(
     path: String,
     state: State<'_, WorkspaceState>,
 ) -> ApiResult<FileSnapshot> {
-    let root = state.current_root()?;
+    let roots = state.roots()?;
     let candidate = PathBuf::from(&path);
     let Ok(canonical) = fs::canonicalize(&candidate) else {
-        if is_plain_candidate_inside(&root, &candidate) {
+        if roots
+            .iter()
+            .any(|root| is_plain_candidate_inside(root, &candidate))
+        {
             return Ok(FileSnapshot {
                 exists: false,
                 size: None,
@@ -829,13 +888,13 @@ pub fn get_file_snapshot(
         }
         return Err(ApiError::new(
             "OUTSIDE_WORKSPACE",
-            "出于安全考虑，只能检查当前工作区里的文件。",
+            "出于安全考虑，只能检查已加入工作区里的文件。",
         ));
     };
-    if !canonical.starts_with(&root) {
+    if containing_root(&roots, &canonical).is_none() {
         return Err(ApiError::new(
             "OUTSIDE_WORKSPACE",
-            "出于安全考虑，只能检查当前工作区里的文件。",
+            "出于安全考虑，只能检查已加入工作区里的文件。",
         ));
     }
     let meta = match fs::metadata(&canonical) {
@@ -933,16 +992,18 @@ mod tests {
         let outside_file = outside.path().join("secret.md");
         fs::write(&inside, "inside").unwrap();
         fs::write(&outside_file, "secret").unwrap();
+        let roots = [root.clone()];
 
         assert_eq!(
-            ensure_in_workspace(&root, inside.to_str().unwrap())
+            ensure_in_workspace(&roots, inside.to_str().unwrap())
                 .unwrap()
+                .0
                 .file_name()
                 .unwrap(),
             "note.md"
         );
         assert_eq!(
-            ensure_in_workspace(&root, outside_file.to_str().unwrap())
+            ensure_in_workspace(&roots, outside_file.to_str().unwrap())
                 .unwrap_err()
                 .code,
             "OUTSIDE_WORKSPACE"
@@ -961,13 +1022,38 @@ mod tests {
         fs::write(&outside_file, "secret").unwrap();
         let link = workspace.path().join("escape.md");
         symlink(&outside_file, &link).unwrap();
+        let roots = [root];
 
         assert_eq!(
-            ensure_in_workspace(&root, link.to_str().unwrap())
+            ensure_in_workspace(&roots, link.to_str().unwrap())
                 .unwrap_err()
                 .code,
             "OUTSIDE_WORKSPACE"
         );
+    }
+
+    #[test]
+    fn every_added_folder_is_allowed_and_nested_root_wins() {
+        let first = tempfile::tempdir().unwrap();
+        let nested = first.path().join("nested");
+        let second = tempfile::tempdir().unwrap();
+        fs::create_dir(&nested).unwrap();
+        let nested_file = nested.join("note.md");
+        let second_file = second.path().join("other.txt");
+        fs::write(&nested_file, "nested").unwrap();
+        fs::write(&second_file, "other").unwrap();
+
+        let roots = vec![
+            fs::canonicalize(first.path()).unwrap(),
+            fs::canonicalize(second.path()).unwrap(),
+            fs::canonicalize(&nested).unwrap(),
+        ];
+        let (target, owner) = ensure_in_workspace(&roots, nested_file.to_str().unwrap()).unwrap();
+        assert_eq!(target, fs::canonicalize(&nested_file).unwrap());
+        assert_eq!(owner, roots[2]);
+
+        let (_, second_owner) = ensure_in_workspace(&roots, second_file.to_str().unwrap()).unwrap();
+        assert_eq!(second_owner, roots[1]);
     }
 
     #[test]

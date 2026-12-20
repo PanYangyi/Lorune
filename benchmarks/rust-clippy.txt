@@ -1,2 +1,1 @@
-    Checking jianmo v0.1.0 (/Users/macuser/个人创作/md编辑器创作/jianmo-editor/src-tauri)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.07s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s

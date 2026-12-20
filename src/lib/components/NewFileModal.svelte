@@ -10,6 +10,7 @@
   let error = $state('');
   let busy = $state(false);
   let input = $state<HTMLInputElement>();
+  let targetRoot = $state(app.newFileRoot ?? app.workspaces[0]?.root ?? '');
 
   const kinds: { id: Kind; label: string; ext: string; blurb: string; icon: 'file-text' | 'braces' | 'file' }[] = [
     { id: 'markdown', label: 'Markdown', ext: '.md', blurb: '写作与阅读', icon: 'file-text' },
@@ -23,6 +24,9 @@
     trimmed.length > 0 && !trimmed.startsWith('.') && !trimmed.includes('.'),
   );
   const previewName = $derived(willAppend ? `${trimmed}${extension}` : trimmed);
+  const targetName = $derived(
+    app.workspaces.find((workspace) => workspace.root === targetRoot)?.name ?? '当前文件夹',
+  );
 
   onMount(() => {
     input?.focus();
@@ -51,7 +55,7 @@
     }
     error = '';
     busy = true;
-    const created = await app.createFile(trimmed, kind);
+    const created = await app.createFile(trimmed, kind, targetRoot);
     busy = false;
     if (created) app.closeNewFileModal();
   }
@@ -70,8 +74,8 @@
       <div class="card-title-wrap">
         <span class="title-emblem"><Icon name="file-plus" size={19} /></span>
         <div>
-          <span class="eyebrow">新建文件</span>
-          <h2 id="new-file-title">写下一份新的开始</h2>
+          <span class="eyebrow">本地文件</span>
+          <h2 id="new-file-title">新建文件</h2>
         </div>
       </div>
       <button class="icon-btn" type="button" aria-label="关闭" onclick={() => app.closeNewFileModal()}>
@@ -88,7 +92,7 @@
           bind:value={name}
           class="name-input"
           type="text"
-          placeholder="例如：秋天开始的那封信"
+          placeholder="例如：周记"
           autocomplete="off"
           spellcheck="false"
           maxlength="180"
@@ -109,9 +113,20 @@
           {:else if trimmed.includes('.')}
             保留你填写的后缀，并按对应类型打开。
           {:else}
-            文件会创建在「{app.workspace?.name ?? '当前文件夹'}」的根目录。
+            文件会创建在「{targetName}」的根目录。
           {/if}
         </p>
+      {/if}
+
+      {#if app.workspaces.length > 1}
+        <label class="root-field">
+          <span class="field-label">保存位置</span>
+          <select class="field root-select" bind:value={targetRoot} aria-label="选择新文件所属的工作区文件夹">
+            {#each app.workspaces as workspace (workspace.root)}
+              <option value={workspace.root}>{workspace.name} — {workspace.root}</option>
+            {/each}
+          </select>
+        </label>
       {/if}
 
       <fieldset class="kind-fieldset">
@@ -312,6 +327,28 @@
     margin: 16px 0 0;
     padding: 0;
     border: 0;
+  }
+
+  .root-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 14px;
+  }
+
+  .root-field .field-label {
+    margin-bottom: 2px;
+  }
+
+  .root-select {
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--field-bg);
+    color: var(--text);
+    font-size: 12px;
   }
 
   .kind-fieldset .field-label {

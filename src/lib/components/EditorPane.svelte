@@ -11,7 +11,6 @@
 </script>
 
 <div class="editor-pane" class:code={doc.kind !== 'markdown'} class:json={doc.kind === 'json'}>
-  <div class="editor-glow" aria-hidden="true"></div>
   <JianmoEditor {doc} onchange={(content) => app.updateDocContent(doc.id, content)} />
 </div>
 
@@ -20,20 +19,7 @@
     position: relative;
     height: 100%;
     min-height: 0;
-    background:
-      radial-gradient(ellipse at 90% 0%, color-mix(in srgb, var(--accent-soft) 25%, transparent), transparent 35%),
-      var(--bg);
-  }
-
-  .editor-glow {
-    position: absolute;
-    top: 0;
-    left: 50%;
-    width: min(820px, 70%);
-    height: 1px;
-    transform: translateX(-50%);
-    background: linear-gradient(90deg, transparent, var(--border), transparent);
-    pointer-events: none;
+    background: var(--bg);
   }
 
   .editor-pane.json :global(.cm-scroller),

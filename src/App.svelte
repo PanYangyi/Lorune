@@ -16,7 +16,7 @@
     applyAppearance,
     forgetLastDocument,
     readLastDocument,
-    readLastWorkspace,
+    readWorkspacePaths,
     rememberLastDocument,
     systemPrefersDark,
   } from './lib/preferences';
@@ -44,7 +44,7 @@
   let aiError = $state<string | null>(null);
 
   let systemDark = $state(systemPrefersDark());
-  let booted = $state(!readLastWorkspace());
+  let booted = $state(readWorkspacePaths().length === 0);
   let closeInProgress = false;
 
   const activeDoc = $derived(app.activeDoc);
@@ -119,8 +119,11 @@
     const lastDocument = readLastDocument();
     try {
       await app.openLastWorkspace();
-      if (app.workspace && lastDocument && app.workspace.root === lastDocument.root) {
-        const node = findNode(app.workspace.entries, lastDocument.relativePath);
+      const workspace = lastDocument
+        ? app.workspaces.find((item) => item.root === lastDocument.root)
+        : null;
+      if (workspace && lastDocument) {
+        const node = findNode(workspace.entries, lastDocument.relativePath);
         if (node && !node.isDir) await app.openFile(node);
       }
     } catch (error) {
@@ -254,7 +257,7 @@
     } else if (plainWithCommand && key === 'n') {
       event.preventDefault();
       event.stopPropagation();
-      if (app.workspace) app.openNewFileModal('markdown');
+      if (app.workspaces.length > 0) app.openNewFileModal('markdown');
     } else if (plainWithCommand && key === 'e') {
       event.preventDefault();
       event.stopPropagation();
@@ -355,10 +358,9 @@
   });
 
   $effect(() => {
-    const workspace = app.workspace;
     const doc = app.activeDoc;
-    if (!booted || !workspace) return;
-    if (doc) rememberLastDocument({ root: workspace.root, relativePath: doc.relativePath });
+    if (!booted || app.workspaces.length === 0) return;
+    if (doc) rememberLastDocument({ root: doc.root, relativePath: doc.relativePath });
     else forgetLastDocument();
   });
 
@@ -380,7 +382,6 @@
   {#if app.focusMode && activeDoc}
     <header class="focus-bar" data-tauri-drag-region>
       <div class="focus-identity" data-tauri-drag-region>
-        <span class="focus-mark">简</span>
         <span class="focus-name">{activeDoc.name}</span>
         {#if activeDoc.dirty}
           <span class="focus-dirty" title="尚未保存" aria-label="尚未保存"></span>
@@ -416,7 +417,7 @@
                     <span>{editorError}</span>
                   {:else}
                     <span class="spinner" aria-hidden="true"></span>
-                    <p>正在铺开纸页…</p>
+                    <p>正在载入编辑器…</p>
                   {/if}
                 </div>
               {/if}
@@ -440,7 +441,7 @@
               {:else}
                 <div class="stage-message">
                   <span class="spinner" aria-hidden="true"></span>
-                  <p>正在展开这一页…</p>
+                  <p>正在载入阅读视图…</p>
                 </div>
               {/if}
             </div>
@@ -468,7 +469,7 @@
             <span>{aiError}</span>
           {:else}
             <span class="spinner" aria-hidden="true"></span>
-            <p>正在请出写作助手…</p>
+            <p>正在载入 AI 助手…</p>
           {/if}
         </aside>
       {/if}
@@ -478,14 +479,15 @@
   {#if !booted}
     <div class="boot-screen" data-tauri-drag-region role="status" aria-live="polite">
       <div class="boot-inner" data-tauri-drag-region>
-        <div class="boot-mark" data-tauri-drag-region>简</div>
-        <p class="boot-tagline">把纸铺开，把句子留下。</p>
-        <p class="boot-status"><span class="spinner" aria-hidden="true"></span> 正在回到上次的位置…</p>
+        <div class="boot-mark" data-tauri-drag-region>简墨</div>
+        <p class="boot-status"><span class="spinner" aria-hidden="true"></span> 正在载入工作区…</p>
       </div>
     </div>
   {/if}
 
-  <NewFileModal />
+  {#if app.newFileOpen}
+    <NewFileModal />
+  {/if}
   <ConflictDialog />
   {#if app.settingsOpen && SettingsModal}
     <SettingsModal />
@@ -654,22 +656,6 @@
     gap: 9px;
   }
 
-  .focus-mark {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 23px;
-    height: 23px;
-    flex: none;
-    border-radius: 6px;
-    background: var(--accent);
-    color: var(--accent-contrast);
-    font-family: var(--font-serif);
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 1;
-  }
-
   .focus-name {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -684,7 +670,7 @@
     height: 6px;
     flex: none;
     border-radius: 50%;
-    background: var(--warning);
+    background: var(--text-muted);
   }
 
   .focus-exit {
@@ -728,18 +714,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background:
-      radial-gradient(ellipse at 32% 20%, color-mix(in srgb, var(--accent-soft) 52%, transparent), transparent 46%),
-      radial-gradient(ellipse at 75% 85%, color-mix(in srgb, #cfb47d 15%, transparent), transparent 38%),
-      var(--bg);
+    background: var(--bg);
   }
 
   .boot-inner {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 17px;
-    padding: 44px 54px;
+    gap: 14px;
+    padding: 34px 44px;
     text-align: center;
   }
 
@@ -747,25 +730,12 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 58px;
-    height: 58px;
-    border-radius: 15px;
-    background: var(--accent);
-    color: var(--accent-contrast);
-    font-family: var(--font-serif);
-    font-size: 34px;
-    font-weight: 700;
-    line-height: 1;
-    box-shadow: 0 12px 34px color-mix(in srgb, var(--accent) 23%, transparent);
-    animation: boot-breathe 2.2s ease-in-out infinite;
-  }
-
-  .boot-tagline {
-    margin: 0;
     color: var(--text-strong);
-    font-family: var(--font-serif);
-    font-size: 18px;
-    letter-spacing: 0.08em;
+    font-family: var(--font-ui);
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    line-height: 1.2;
   }
 
   .boot-status {
@@ -790,20 +760,7 @@
     }
   }
 
-  @keyframes boot-breathe {
-    0%,
-    100% {
-      transform: translateY(0);
-      box-shadow: 0 12px 34px color-mix(in srgb, var(--accent) 20%, transparent);
-    }
-    50% {
-      transform: translateY(-3px);
-      box-shadow: 0 17px 42px color-mix(in srgb, var(--accent) 28%, transparent);
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .boot-mark,
     .spinner {
       animation: none;
     }

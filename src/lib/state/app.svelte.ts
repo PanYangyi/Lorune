@@ -2,14 +2,20 @@ import {
   createTextFile,
   errorMessage,
   getFileSnapshot,
-  listTree,
+  listWorkspaces,
   openWorkspace as openWorkspaceApi,
   parseApiError,
   readTextFile,
+  removeWorkspace as removeWorkspaceApi,
   restoreTextFile,
   saveTextFile,
 } from '../api';
-import { readLastWorkspace, rememberLastWorkspace, forgetLastWorkspace, loadPreferences, persistPreferences } from '../preferences';
+import {
+  loadPreferences,
+  persistPreferences,
+  readWorkspacePaths,
+  rememberWorkspacePaths,
+} from '../preferences';
 import type {
   ApiErrorShape,
   ConflictState,
@@ -24,6 +30,7 @@ import type {
   WorkspaceTree,
 } from '../types';
 import { editorRegistry } from '../editor/registry';
+import { findContainingRoot, isPathInsideRoot } from '../utils/paths';
 
 /**
  * All workspace/document state lives in this one reactive object.
@@ -31,7 +38,7 @@ import { editorRegistry } from '../editor/registry';
  */
 export class AppState {
   preferences = $state<Preferences>(loadPreferences());
-  workspace = $state<WorkspaceTree | null>(null);
+  workspaces = $state<WorkspaceTree[]>([]);
   docs = $state<DocTab[]>([]);
   activeId = $state<string | null>(null);
   viewMode = $state<'write' | 'read'>('write');
@@ -40,6 +47,7 @@ export class AppState {
   settingsTab = $state<'general' | 'ai'>('general');
   newFileOpen = $state(false);
   newFileKind = $state<'markdown' | 'json' | 'text'>('markdown');
+  newFileRoot = $state<string | null>(null);
   conflictDocId = $state<string | null>(null);
   toasts = $state<Toast[]>([]);
   treeLoading = $state(false);
@@ -115,14 +123,31 @@ export class AppState {
     this.settingsOpen = false;
   }
 
-  openNewFileModal(kind: 'markdown' | 'json' | 'text' = 'markdown'): void {
-    if (!this.workspace) return;
+  /** The deepest workspace root containing a path (nested roots are allowed). */
+  rootForPath(path: string): WorkspaceTree | null {
+    return findContainingRoot(path, this.workspaces);
+  }
+
+  private rememberWorkspaces(): void {
+    rememberWorkspacePaths(this.workspaces.map((tree) => tree.root));
+  }
+
+  private newFileTarget(root?: string | null): string | null {
+    if (root && this.workspaces.some((tree) => tree.root === root)) return root;
+    const activeRoot = this.activeDoc ? this.rootForPath(this.activeDoc.path)?.root : null;
+    return activeRoot ?? this.workspaces[0]?.root ?? null;
+  }
+
+  openNewFileModal(kind: 'markdown' | 'json' | 'text' = 'markdown', root?: string): void {
+    if (this.workspaces.length === 0) return;
     this.newFileKind = kind;
+    this.newFileRoot = this.newFileTarget(root);
     this.newFileOpen = true;
   }
 
   closeNewFileModal(): void {
     this.newFileOpen = false;
+    this.newFileRoot = null;
   }
 
   /** Shows a blocking conflict dialog for a document and hides lesser modals. */
@@ -137,46 +162,86 @@ export class AppState {
   }
 
   async openLastWorkspace(): Promise<void> {
-    const path = readLastWorkspace();
-    if (!path) return;
+    const paths = readWorkspacePaths();
+    if (paths.length === 0) return;
     this.loadingWorkspace = true;
     try {
-      const tree = await openWorkspaceApi(path);
-      this.workspace = tree;
-    } catch {
-      forgetLastWorkspace();
+      const restored: WorkspaceTree[] = [];
+      for (const path of paths) {
+        try {
+          const tree = await openWorkspaceApi(path);
+          if (!restored.some((item) => item.root === tree.root)) restored.push(tree);
+        } catch {
+          // A moved or deleted folder must not hide the other workspaces.
+        }
+      }
+      this.workspaces = restored;
+      this.rememberWorkspaces();
+    } catch (error) {
+      this.toast('error', errorMessage(error));
     } finally {
       this.loadingWorkspace = false;
     }
   }
 
-  async openWorkspaceAt(path: string): Promise<boolean> {
+  /** Adds one folder without closing documents or resetting the active root. */
+  async addWorkspaceAt(path: string): Promise<boolean> {
+    return (await this.addWorkspacePaths([path])) > 0;
+  }
+
+  async addWorkspacePaths(paths: string[]): Promise<number> {
+    if (paths.length === 0) return 0;
     this.loadingWorkspace = true;
+    let added = 0;
     try {
-      const tree = await openWorkspaceApi(path);
-      this.docs = [];
-      this.activeId = null;
-      this.viewMode = 'write';
-      this.focusMode = false;
-      this.conflictDocId = null;
-      this.workspace = tree;
-      rememberLastWorkspace(tree.root);
-      this.clearAllSaveTimers();
-      this.saveQueues.clear();
+      for (const path of paths) {
+        try {
+          const tree = await openWorkspaceApi(path);
+          const index = this.workspaces.findIndex((item) => item.root === tree.root);
+          if (index >= 0) this.workspaces[index] = tree;
+          else this.workspaces.push(tree);
+          added += 1;
+        } catch (error) {
+          this.toast('error', errorMessage(error));
+        }
+      }
+      this.rememberWorkspaces();
+      return added;
+    } catch (error) {
+      this.toast('error', errorMessage(error));
+      return added;
+    } finally {
+      this.loadingWorkspace = false;
+    }
+  }
+
+  async removeWorkspace(root: string): Promise<boolean> {
+    const tree = this.workspaces.find((item) => item.root === root);
+    if (!tree) return false;
+    if (this.docs.some((doc) => isPathInsideRoot(doc.path, root))) {
+      this.toast('info', '请先关闭这个文件夹里打开的文档，再从工作区移除。');
+      return false;
+    }
+    try {
+      await removeWorkspaceApi(root);
+      this.workspaces = this.workspaces.filter((item) => item.root !== root);
+      this.rememberWorkspaces();
+      if (this.newFileRoot === root) this.newFileRoot = this.newFileTarget();
+      this.toast('success', `已从工作区移除「${tree.name}」`);
       return true;
     } catch (error) {
       this.toast('error', errorMessage(error));
       return false;
-    } finally {
-      this.loadingWorkspace = false;
     }
   }
 
   async refreshTree(): Promise<void> {
-    if (!this.workspace || this.treeLoading) return;
+    if (this.workspaces.length === 0 || this.treeLoading) return;
     this.treeLoading = true;
     try {
-      this.workspace = await listTree();
+      this.workspaces = await listWorkspaces();
+      this.rememberWorkspaces();
+      this.newFileRoot = this.newFileTarget(this.newFileRoot);
     } catch (error) {
       this.toast('error', errorMessage(error));
     } finally {
@@ -199,8 +264,9 @@ export class AppState {
     this.openingPaths.add(node.path);
     try {
       const disk = await readTextFile(node.path);
-      // The workspace may have been switched while the read was in flight.
-      if (!this.workspace || !disk.path.startsWith(this.workspace.root)) return;
+      // The folder may have been removed from the workspace while the read was in flight.
+      const workspace = this.rootForPath(disk.path);
+      if (!workspace) return;
       if (this.docs.some((doc) => doc.path === disk.path)) {
         const duplicate = this.docs.find((doc) => doc.path === disk.path);
         if (duplicate) this.activateDoc(duplicate.id);
@@ -209,6 +275,7 @@ export class AppState {
       const tab: DocTab = {
         id: disk.path,
         path: disk.path,
+        root: workspace.root,
         name: disk.name,
         relativePath: disk.relativePath,
         kind: disk.kind,
@@ -608,10 +675,15 @@ export class AppState {
     }
   }
 
-  async createFile(name: string, kind: 'markdown' | 'json' | 'text'): Promise<boolean> {
-    if (!this.workspace) return false;
+  async createFile(
+    name: string,
+    kind: 'markdown' | 'json' | 'text',
+    root?: string,
+  ): Promise<boolean> {
+    const targetRoot = this.newFileTarget(root ?? this.newFileRoot);
+    if (!targetRoot) return false;
     try {
-      const node = await createTextFile(name, kind);
+      const node = await createTextFile(targetRoot, name, kind);
       await this.refreshTree();
       await this.openFile(node);
       return true;

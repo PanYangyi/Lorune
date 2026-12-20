@@ -78,6 +78,8 @@ export interface ConflictState {
 export interface DocTab {
   id: string;
   path: string;
+  /** Canonical root of the workspace folder that contains this document. */
+  root: string;
   name: string;
   relativePath: string;
   kind: 'markdown' | 'json' | 'text';

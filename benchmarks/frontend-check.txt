@@ -2,7 +2,6 @@
 > jianmo@0.1.0 check
 > svelte-check --tsconfig ./tsconfig.json
 
-svelte-check: experimental TypeScript 7 support, with TypeScript 7.1.2 (typescript)
 Loading svelte-check in workspace: /Users/macuser/个人创作/md编辑器创作/jianmo-editor
 Getting Svelte diagnostics...
 

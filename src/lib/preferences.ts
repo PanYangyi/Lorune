@@ -1,8 +1,9 @@
 import type { Preferences, ThemeName } from './types';
 
 export const PREFERENCES_KEY = 'jianmo.preferences.v1';
-export const LAST_WORKSPACE_KEY = 'jianmo.lastWorkspace.v1';
+export const WORKSPACES_KEY = 'jianmo.workspaces.v1';
 export const LAST_DOCUMENT_KEY = 'jianmo.lastDocument.v1';
+const LEGACY_LAST_WORKSPACE_KEY = 'jianmo.lastWorkspace.v1';
 
 export interface LastDocumentHandle {
   root: string;
@@ -89,31 +90,39 @@ export function applyAppearance(
   root.dataset.measure = preferences.measure;
   root.style.setProperty('--editor-font-size', `${clampFontSize(preferences.fontSize)}px`);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#141917' : '#f5f1e8');
+  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#161616' : '#ffffff');
   return resolved;
 }
 
-export function readLastWorkspace(): string | null {
+/**
+ * Folders are additive: every entry stays visible in the sidebar at once.
+ * The legacy single-folder key is migrated on first read.
+ */
+export function readWorkspacePaths(): string[] {
   try {
-    return safeStorage()?.getItem(LAST_WORKSPACE_KEY) ?? null;
+    const storage = safeStorage();
+    if (!storage) return [];
+    const raw = storage.getItem(WORKSPACES_KEY);
+    if (raw !== null) {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return [...new Set(parsed.filter((item): item is string => typeof item === 'string' && item.length > 0))];
+    }
+    const legacy = storage.getItem(LEGACY_LAST_WORKSPACE_KEY);
+    return legacy ? [legacy] : [];
   } catch {
-    return null;
+    return [];
   }
 }
 
-export function rememberLastWorkspace(path: string): void {
+export function rememberWorkspacePaths(paths: string[]): void {
   try {
-    safeStorage()?.setItem(LAST_WORKSPACE_KEY, path);
+    const storage = safeStorage();
+    if (!storage) return;
+    storage.setItem(WORKSPACES_KEY, JSON.stringify([...new Set(paths)]));
+    storage.removeItem(LEGACY_LAST_WORKSPACE_KEY);
   } catch {
     // A failed preference write should never block opening a folder.
-  }
-}
-
-export function forgetLastWorkspace(): void {
-  try {
-    safeStorage()?.removeItem(LAST_WORKSPACE_KEY);
-  } catch {
-    // Best effort only.
   }
 }
 

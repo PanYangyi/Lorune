@@ -7,6 +7,7 @@
   const words = $derived(doc ? countWords(doc.content) : 0);
   const lines = $derived(doc ? countLines(doc.content) : 0);
   const relativeParts = $derived(doc ? doc.relativePath.split(/[\\/]/).filter(Boolean) : []);
+  const rootName = $derived(doc ? (app.rootForPath(doc.path)?.name ?? '') : '');
   const saveState = $derived.by(() => {
     if (!doc) return { label: '', tone: 'idle' as const };
     if (doc.conflict) return { label: '文件有变化，等待确认', tone: 'conflict' as const };
@@ -25,9 +26,8 @@
 {#if doc}
   <footer class="status-bar" aria-label="文档状态">
     <div class="path" title={doc.path}>
-      {#if app.workspace}
-        <span class="folder-icon"><Icon name="folder" size={12} /></span>
-        <span class="root-name">{app.workspace.name}</span>
+      {#if rootName}
+        <span class="root-name">{rootName}</span>
       {/if}
       {#each relativeParts as part, index (index)}
         <span class="slash" aria-hidden="true">/</span>
@@ -87,12 +87,6 @@
     white-space: nowrap;
     overflow: hidden;
     color: var(--text-muted);
-  }
-
-  .folder-icon {
-    display: inline-flex;
-    color: var(--text-faint);
-    margin-right: 1px;
   }
 
   .root-name,

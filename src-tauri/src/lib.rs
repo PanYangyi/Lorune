@@ -32,7 +32,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_external_url,
             workspace::open_workspace,
-            workspace::list_tree,
+            workspace::list_workspaces,
+            workspace::remove_workspace,
             workspace::read_text_file,
             workspace::save_text_file,
             workspace::restore_text_file,

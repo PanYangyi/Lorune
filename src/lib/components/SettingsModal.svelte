@@ -46,8 +46,8 @@
   const presetChoices: ProviderPreset[] = [...PROVIDER_PRESETS, CUSTOM_PRESET];
 
   const themeChoices: { value: ThemeName; label: string; hint: string; icon: 'sun' | 'moon' | 'monitor' }[] = [
-    { value: 'light', label: '浅色', hint: '暖纸与墨色', icon: 'sun' },
-    { value: 'dark', label: '深色', hint: '夜里也柔和', icon: 'moon' },
+    { value: 'light', label: '浅色', hint: '白底黑字', icon: 'sun' },
+    { value: 'dark', label: '深色', hint: '深底浅字', icon: 'moon' },
     { value: 'system', label: '跟随系统', hint: '自动切换', icon: 'monitor' },
   ];
 
@@ -366,7 +366,7 @@
         <span class="title-emblem"><Icon name="sliders" size={17} /></span>
         <div>
           <h2 id="settings-title">设置</h2>
-          <p>把简墨调成你顺手的样子。</p>
+          <p>调整外观、阅读与写作选项。</p>
         </div>
       </div>
       <button class="icon-btn" type="button" aria-label="关闭设置" onclick={() => app.closeSettings()}>
@@ -404,7 +404,7 @@
             <div class="section-heading">
               <div>
                 <h3>外观</h3>
-                <p>选一个让文字舒服的底色。</p>
+                <p>选择界面的明暗。</p>
               </div>
             </div>
             <div class="theme-grid" role="group" aria-label="主题">
@@ -439,7 +439,7 @@
             <div class="section-heading">
               <div>
                 <h3>阅读与书写</h3>
-                <p>这是你的稿纸，舒不舒服由你决定。</p>
+                <p>字号与行宽会同时作用于写作和阅读视图。</p>
               </div>
             </div>
             <div class="setting-row font-row">
@@ -1049,19 +1049,19 @@
     height: 37px;
     padding: 8px 7px;
     overflow: hidden;
-    border: 1px solid #c8beaa;
+    border: 1px solid #cfcfcf;
     border-radius: 6px;
-    background: #f8f1e0;
-    box-shadow: 0 2px 5px rgba(50, 40, 20, 0.08);
+    background: #ffffff;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08);
   }
 
   .theme-swatch.dark {
-    border-color: #45534a;
-    background: #1c2420;
+    border-color: #454545;
+    background: #1a1a1a;
   }
 
   .theme-swatch.system {
-    background: linear-gradient(108deg, #f8f1e0 0 54%, #1c2420 54% 100%);
+    background: linear-gradient(108deg, #ffffff 0 54%, #1a1a1a 54% 100%);
   }
 
   .swatch-bar {
@@ -1069,12 +1069,12 @@
     width: 60%;
     height: 4px;
     border-radius: 2px;
-    background: #28614f;
+    background: #222222;
   }
 
   .theme-swatch.dark .swatch-bar,
   .theme-swatch.system .swatch-bar {
-    background: #86c1aa;
+    background: #e6e6e6;
   }
 
   .swatch-line {
@@ -1082,17 +1082,17 @@
     width: 100%;
     height: 2px;
     border-radius: 1px;
-    background: #7e7a6a;
+    background: #999999;
   }
 
   .swatch-line.short {
     width: 68%;
     margin-top: 1px;
-    background: #b5ac9b;
+    background: #c4c4c4;
   }
 
   .theme-swatch.dark .swatch-line {
-    background: #7c8d81;
+    background: #7d7d7d;
   }
 
   .theme-text {
@@ -1256,7 +1256,7 @@
     background: var(--surface-raised);
     color: var(--accent-strong);
     font-weight: 600;
-    box-shadow: 0 1px 4px rgba(50, 40, 20, 0.1);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
   }
 
   .switch {
@@ -1282,7 +1282,7 @@
     height: 15px;
     border-radius: 50%;
     background: var(--surface-raised);
-    box-shadow: 0 1px 4px rgba(30, 25, 15, 0.22);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
     transition: transform 0.18s var(--ease);
   }
 

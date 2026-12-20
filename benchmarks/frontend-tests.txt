@@ -5,13 +5,14 @@
 
  RUN  v5.1.2 /Users/macuser/个人创作/md编辑器创作/jianmo-editor
 
- ✓ tests/proposal-rules.test.ts (19 tests) 7ms
- ✓ tests/proposal-state.test.ts (8 tests) 4ms
- ✓ tests/markdown.test.ts (7 tests) 24ms
- ✓ tests/format.test.ts (4 tests) 77ms
+ ✓ tests/multi-workspace.test.ts (4 tests) 2ms
+ ✓ tests/proposal-state.test.ts (8 tests) 3ms
+ ✓ tests/proposal-rules.test.ts (19 tests) 6ms
+ ✓ tests/markdown.test.ts (7 tests) 23ms
+ ✓ tests/format.test.ts (4 tests) 71ms
 
- Test Files  4 passed (4)
-      Tests  38 passed (38)
-   Start at  22:03:44
-   Duration  193ms (tests 44%, transform 29%, import 23%, worker 4%)
+ Test Files  5 passed (5)
+      Tests  42 passed (42)
+   Start at  21:47:00
+   Duration  184ms (tests 54%, import 27%, transform 13%, worker 6%)
 

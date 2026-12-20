@@ -68,9 +68,7 @@
     height: 100%;
     overflow-y: auto;
     overflow-x: hidden;
-    background:
-      radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--accent-soft) 32%, transparent), transparent 34%),
-      var(--bg);
+    background: var(--bg);
     color: var(--text);
     scrollbar-gutter: stable;
   }

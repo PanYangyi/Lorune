@@ -33,22 +33,27 @@ export function providerRef(provider: ProviderConfig): ProviderRef {
   };
 }
 
-export async function chooseWorkspaceFolder(): Promise<string | null> {
+export async function chooseWorkspaceFolders(): Promise<string[]> {
   const selected = await open({
     directory: true,
-    multiple: false,
-    title: '选择写作文件夹',
-    buttonLabel: '打开文件夹',
+    multiple: true,
+    title: '选择要加入工作区的文件夹',
+    buttonLabel: '加入工作区',
   });
-  return typeof selected === 'string' ? selected : null;
+  if (typeof selected === 'string') return [selected];
+  return Array.isArray(selected) ? selected : [];
 }
 
 export function openWorkspace(path: string): Promise<WorkspaceTree> {
   return invoke<WorkspaceTree>('open_workspace', { path });
 }
 
-export function listTree(): Promise<WorkspaceTree> {
-  return invoke<WorkspaceTree>('list_tree');
+export function listWorkspaces(): Promise<WorkspaceTree[]> {
+  return invoke<WorkspaceTree[]>('list_workspaces');
+}
+
+export function removeWorkspace(root: string): Promise<void> {
+  return invoke<void>('remove_workspace', { root });
 }
 
 export function readTextFile(path: string): Promise<FileDocument> {
@@ -63,8 +68,12 @@ export function saveTextFile(
   return invoke<SaveOutcome>('save_text_file', { path, content, expectedRevision });
 }
 
-export function createTextFile(name: string, kind: 'markdown' | 'json' | 'text'): Promise<FileNode> {
-  return invoke<FileNode>('create_text_file', { name, kind });
+export function createTextFile(
+  root: string,
+  name: string,
+  kind: 'markdown' | 'json' | 'text',
+): Promise<FileNode> {
+  return invoke<FileNode>('create_text_file', { root, name, kind });
 }
 
 export function restoreTextFile(path: string, content: string): Promise<SaveOutcome> {

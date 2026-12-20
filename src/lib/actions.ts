@@ -1,27 +1,21 @@
-import { chooseWorkspaceFolder, errorMessage, openExternalUrl } from './api';
+import { chooseWorkspaceFolders, errorMessage, openExternalUrl } from './api';
 import { formatJson, formatMarkdown } from './format';
 import { app } from './state/app.svelte';
 
-export async function chooseAndOpenFolder(): Promise<void> {
+/** Additively opens one or more folders; existing roots and open tabs stay put. */
+export async function chooseAndAddFolders(): Promise<void> {
   if (app.loadingWorkspace) return;
-  if (app.hasUnsavedWork) {
-    const saved = await app.ensureAllSaved();
-    if (!saved) {
-      app.toast('error', '还有未保存或存在冲突的文件，请先处理后切换文件夹。');
-      return;
-    }
-  }
   try {
-    const path = await chooseWorkspaceFolder();
-    if (!path) return;
-    await app.openWorkspaceAt(path);
+    const paths = await chooseWorkspaceFolders();
+    if (paths.length === 0) return;
+    await app.addWorkspacePaths(paths);
   } catch (error) {
     app.toast('error', errorMessage(error));
   }
 }
 
 export async function refreshWorkspace(): Promise<void> {
-  if (!app.workspace || app.treeLoading) return;
+  if (app.workspaces.length === 0 || app.treeLoading) return;
   await app.refreshTree();
 }
 
