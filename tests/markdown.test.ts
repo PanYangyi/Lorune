@@ -42,6 +42,40 @@ describe('markdown rendering', () => {
     expect(result.html).toMatch(/&lt;.*script/);
     expect(result.html).not.toMatch(/<script\b/i);
   });
+
+  it('renders inline and display math with KaTeX', () => {
+    const result = renderMarkdown('质能方程 $E = mc^2$。\n\n$$\n\\int_0^1 x^2 dx\n$$');
+    expect(result.html).toContain('class="katex"');
+    expect(result.html).toContain('katex-display');
+    expect(result.html).toContain('annotation');
+  });
+
+  it('renders footnotes and their back references', () => {
+    const result = renderMarkdown('正文[^note]。\n\n[^note]: 脚注内容。');
+    expect(result.html).toContain('footnote-ref');
+    expect(result.html).toContain('footnotes');
+    expect(result.html).toContain('脚注内容');
+    expect(result.html).toContain('footnote-backref');
+  });
+
+  it('marks mermaid fences for local diagram rendering', () => {
+    const result = renderMarkdown('```mermaid\nflowchart LR\n  A --> B\n```');
+    expect(result.hasMermaid).toBe(true);
+    expect(result.html).toContain('class="md-mermaid"');
+    expect(result.html).toContain('flowchart LR');
+    expect(result.html).not.toContain('hljs');
+    expect(renderMarkdown('plain text').hasMermaid).toBe(false);
+  });
+
+  it('keeps image addresses inert until the local backend resolves them', () => {
+    const result = renderMarkdown('![示意图](./images/demo.png "标题")\n\n![remote](https://example.com/a.png)');
+    expect(result.html).toContain('data-md-image');
+    expect(result.html).toContain('data-src="./images/demo.png"');
+    expect(result.html).toContain('data-alt="示意图"');
+    expect(result.html).toContain('data-title="标题"');
+    expect(result.html).not.toContain('<img');
+    expect(result.html).toContain('https://example.com/a.png');
+  });
 });
 
 describe('outline extraction', () => {

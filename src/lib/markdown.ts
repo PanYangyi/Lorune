@@ -1,6 +1,9 @@
 import MarkdownIt from 'markdown-it';
 import type { Token } from 'markdown-it';
 import taskLists from 'markdown-it-task-lists';
+import footnote from 'markdown-it-footnote';
+import katex from 'katex';
+import katexPluginModule from '@vscode/markdown-it-katex';
 import DOMPurify from 'dompurify';
 import { escapeHtml, highlightCode } from './highlight';
 
@@ -16,6 +19,7 @@ export interface RenderedDocument {
   wordCount: number;
   characterCount: number;
   readingMinutes: number;
+  hasMermaid: boolean;
 }
 
 const md = new MarkdownIt({
@@ -26,12 +30,34 @@ const md = new MarkdownIt({
   highlight(code, language) {
     const lang = language.trim().split(/\s+/)[0] ?? '';
     if (!lang) return `<pre class="hljs"><code>${escapeHtml(code)}</code></pre>`;
+    if (lang.toLowerCase() === 'mermaid') {
+      return `<pre class="md-mermaid">${escapeHtml(code)}</pre>`;
+    }
     const highlighted = highlightCode(code, lang);
     return `<pre class="hljs"><code class="language-${escapeHtml(lang)}">${highlighted}</code></pre>`;
   },
 });
 
+// The plugin is CommonJS and only sets `exports.default`. The browser build
+// therefore exposes another `.default` layer, while Vitest's CJS interop may
+// hand us the function directly. Support both shapes.
+const nestedKatexPlugin = (katexPluginModule as unknown as { default?: unknown }).default;
+const katexPlugin = (
+  typeof katexPluginModule === 'function'
+    ? katexPluginModule
+    : typeof nestedKatexPlugin === 'function'
+      ? nestedKatexPlugin
+      : katexPluginModule
+) as (md: InstanceType<typeof MarkdownIt>, options?: Record<string, unknown>) => void;
+
 md.use(taskLists, { enabled: false, label: true, labelAfter: true });
+md.use(footnote);
+md.use(katexPlugin, {
+  katex,
+  throwOnError: false,
+  errorColor: '#7a7a7a',
+  enableFencedBlocks: true,
+});
 
 // Images are intentionally not fetched: a document should never be able to
 // disclose that it was opened (or the user's IP) by reaching a remote host.
@@ -41,8 +67,8 @@ md.renderer.rules.image = (tokens, idx, _options, _env, _self) => {
   const alt = md.utils.escapeHtml(String(token.content || '图片'));
   const src = md.utils.escapeHtml(String(token.attrGet('src') ?? ''));
   const title = token.attrGet('title');
-  const label = title ? ` title="${md.utils.escapeHtml(String(title))}"` : '';
-  return `<span class="md-image-placeholder" role="img" aria-label="${alt}"${label}><span class="md-image-badge">图</span><span class="md-image-copy"><strong>${alt}</strong><small>${src || '未指定地址'} · 已阻止加载外部图片</small></span></span>`;
+  const label = title ? ` data-title="${md.utils.escapeHtml(String(title))}"` : '';
+  return `<span class="md-image-placeholder" data-md-image data-src="${src}" data-alt="${alt}"${label} role="group" aria-label="${alt}"><span class="md-image-badge">图</span><span class="md-image-copy"><strong>${alt}</strong><small>${title ? `${md.utils.escapeHtml(String(title))} · ` : ''}${src || '未指定地址'}</small></span></span>`;
 };
 
 // Stable, self-contained IDs let the outline scroll even for documents with
@@ -112,16 +138,22 @@ function installSanitizerHooks(): void {
 export function renderMarkdown(source: string): RenderedDocument {
   const tokens = md.parse(source, {});
   const outline = collectHeadings(tokens);
+  const hasMermaid = tokens.some(
+    (token) =>
+      token.type === 'fence' && token.info.trim().split(/\s+/)[0]?.toLowerCase() === 'mermaid',
+  );
   const unsafe = md.renderer.render(tokens, md.options, {});
   installSanitizerHooks();
-  const html = DOMPurify.isSupported ? DOMPurify.sanitize(unsafe, { USE_PROFILES: { html: true } }) : unsafe;
+  const html = DOMPurify.isSupported
+    ? DOMPurify.sanitize(unsafe, { USE_PROFILES: { html: true, mathMl: true } })
+    : unsafe;
   const text = source.replace(/\s+/g, '');
   const characterCount = Array.from(text).length;
   const latinWords = source.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g)?.length ?? 0;
   const cjk = source.match(/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g)?.length ?? 0;
   const wordCount = latinWords + cjk;
   const readingMinutes = Math.max(1, Math.ceil(wordCount / 350));
-  return { html, outline, wordCount, characterCount, readingMinutes };
+  return { html, outline, wordCount, characterCount, readingMinutes, hasMermaid };
 }
 
 /** For the outline sidebar: same tokenizer, no sanitizer/allocation of final HTML. */
@@ -133,7 +165,10 @@ export function renderInline(source: string): string {
   installSanitizerHooks();
   const unsafe = md.renderInline(source, {});
   return DOMPurify.isSupported
-    ? DOMPurify.sanitize(unsafe, { USE_PROFILES: { html: true }, ALLOWED_TAGS: ['em', 'strong', 'code', 'del', 'a', 's'] })
+    ? DOMPurify.sanitize(unsafe, {
+        USE_PROFILES: { html: true, mathMl: true },
+        ALLOWED_TAGS: ['em', 'strong', 'code', 'del', 'a', 's', 'span', 'math', 'semantics', 'mrow', 'mi', 'mo', 'mn', 'msup', 'msub', 'mfrac', 'annotation', 'svg', 'path'],
+      })
     : unsafe;
 }
 

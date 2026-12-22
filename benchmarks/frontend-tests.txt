@@ -1,18 +1,18 @@
 
-> jianmo@0.1.0 test
+> jianmo@0.2.0 test
 > vitest run
 
 
  RUN  v5.1.2 /Users/macuser/个人创作/md编辑器创作/jianmo-editor
 
- ✓ tests/multi-workspace.test.ts (4 tests) 2ms
  ✓ tests/proposal-state.test.ts (8 tests) 3ms
- ✓ tests/proposal-rules.test.ts (19 tests) 6ms
- ✓ tests/markdown.test.ts (7 tests) 23ms
- ✓ tests/format.test.ts (4 tests) 71ms
+ ✓ tests/multi-workspace.test.ts (5 tests) 4ms
+ ✓ tests/proposal-rules.test.ts (19 tests) 5ms
+ ✓ tests/format.test.ts (4 tests) 74ms
+ ✓ tests/markdown.test.ts (11 tests) 33ms
 
  Test Files  5 passed (5)
-      Tests  42 passed (42)
-   Start at  21:47:00
-   Duration  184ms (tests 54%, import 27%, transform 13%, worker 6%)
+      Tests  47 passed (47)
+   Start at  23:11:00
+   Duration  200ms (tests 49%, import 34%, transform 11%, worker 6%)
 

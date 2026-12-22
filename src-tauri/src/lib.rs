@@ -1,5 +1,6 @@
 mod ai;
 mod error;
+mod watcher;
 mod workspace;
 
 use crate::error::{ApiError, ApiResult};
@@ -28,6 +29,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(workspace::WorkspaceState::new())
+        .manage(watcher::WatchState::new())
         .manage(ai::AiState::new())
         .invoke_handler(tauri::generate_handler![
             open_external_url,
@@ -38,6 +40,11 @@ pub fn run() {
             workspace::save_text_file,
             workspace::restore_text_file,
             workspace::create_text_file,
+            workspace::create_folder,
+            workspace::rename_entry,
+            workspace::move_entry,
+            workspace::trash_entry,
+            workspace::read_local_image,
             workspace::get_file_meta,
             workspace::get_file_snapshot,
             ai::ai_has_api_key,

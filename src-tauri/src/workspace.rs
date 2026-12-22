@@ -1,4 +1,6 @@
 use crate::error::{ApiError, ApiResult};
+use crate::watcher::WatchState;
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fs::{self, OpenOptions};
@@ -6,12 +8,13 @@ use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 /// Per-document safety cap. Deliberately modest: this is a writing editor, not a log viewer.
 pub const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_TREE_ENTRIES: usize = 5_000;
 const MAX_TREE_DEPTH: usize = 12;
+pub(crate) const MAX_IMAGE_BYTES: u64 = 25 * 1024 * 1024;
 
 pub struct WorkspaceState {
     roots: Mutex<Vec<PathBuf>>,
@@ -173,7 +176,7 @@ fn relative_string(root: &Path, target: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn is_ignored_dir(name: &str) -> bool {
+pub(crate) fn is_ignored_dir(name: &str) -> bool {
     matches!(name, "node_modules" | "target" | "__pycache__")
         || (name.starts_with('.') && name != ".well-known")
 }
@@ -391,6 +394,156 @@ fn is_plain_candidate_inside(root: &Path, candidate: &Path) -> bool {
             .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_)))
 }
 
+/// Resolve an existing file or directory inside at least one registered root.
+fn resolve_entry(roots: &[PathBuf], path: &str) -> ApiResult<(PathBuf, PathBuf)> {
+    let candidate = PathBuf::from(path);
+    if !candidate.is_absolute() {
+        return Err(ApiError::new("INVALID_PATH", "文件路径必须是绝对路径。"));
+    }
+    let canonical = fs::canonicalize(&candidate)
+        .map_err(|e| ApiError::new("FILE_NOT_FOUND", format!("找不到：{}", friendly_io(&e))))?;
+    let Some(owner) = containing_root(roots, &canonical) else {
+        return Err(ApiError::new(
+            "OUTSIDE_WORKSPACE",
+            "出于安全考虑，只能操作已加入工作区的文件夹里的内容。",
+        ));
+    };
+    Ok((canonical, owner.clone()))
+}
+
+fn ensure_dir_in_workspace(roots: &[PathBuf], path: &str) -> ApiResult<(PathBuf, PathBuf)> {
+    let (canonical, owner) = resolve_entry(roots, path)
+        .map_err(|_| ApiError::new("NOT_A_DIRECTORY", "找不到这个目标文件夹。"))?;
+    if !canonical.is_dir() {
+        return Err(ApiError::new("NOT_A_DIRECTORY", "目标位置不是文件夹。"));
+    }
+    Ok((canonical, owner))
+}
+
+fn registered_root(roots: &[PathBuf], root: &str) -> ApiResult<PathBuf> {
+    let requested = PathBuf::from(root);
+    if !requested.is_absolute() {
+        return Err(ApiError::new("INVALID_PATH", "工作区路径必须是绝对路径。"));
+    }
+    let canonical = fs::canonicalize(&requested).unwrap_or(requested);
+    roots
+        .iter()
+        .find(|item| *item == &canonical)
+        .cloned()
+        .ok_or_else(|| {
+            ApiError::new(
+                "OUTSIDE_WORKSPACE",
+                "只能在你已加入工作区的文件夹里新建内容。",
+            )
+        })
+}
+
+/// A creation target is either a registered root itself or an existing
+/// directory inside any registered root. The owning (deepest) root is returned
+/// so `relativePath` in the response stays correct for nested workspaces.
+fn creation_parent(
+    roots: &[PathBuf],
+    root: &str,
+    parent: Option<&str>,
+) -> ApiResult<(PathBuf, PathBuf)> {
+    let chosen_root = registered_root(roots, root)?;
+    match parent.filter(|value| !value.trim().is_empty()) {
+        Some(value) => {
+            let (dir, _) = ensure_dir_in_workspace(roots, value)?;
+            let owner = containing_root(roots, &dir)
+                .cloned()
+                .unwrap_or_else(|| chosen_root.clone());
+            Ok((dir, owner))
+        }
+        None => Ok((chosen_root.clone(), chosen_root)),
+    }
+}
+
+fn entry_exists(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+/// A registered root — or a directory containing one — must never be renamed,
+/// moved or deleted from inside the tree. Remove/re-add roots separately.
+fn ensure_entry_is_not_protected(roots: &[PathBuf], source: &Path) -> ApiResult<()> {
+    if roots
+        .iter()
+        .any(|root| source == root || root.starts_with(source))
+    {
+        return Err(ApiError::new(
+            "PROTECTED_ENTRY",
+            "这是工作区根目录，或它包含另一个已加入的工作区。请先在侧栏移除相关文件夹。",
+        ));
+    }
+    Ok(())
+}
+
+fn single_node(target: &Path, owner: &Path) -> ApiResult<FileNode> {
+    let meta = fs::metadata(target).map_err(|e| {
+        ApiError::new(
+            "READ_FAILED",
+            format!("无法读取文件信息：{}", friendly_io(&e)),
+        )
+    })?;
+    let name = target
+        .file_name()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let is_dir = meta.is_dir();
+    Ok(FileNode {
+        name: name.clone(),
+        path: target.to_string_lossy().to_string(),
+        relative_path: relative_string(owner, target),
+        is_dir,
+        kind: if is_dir {
+            "directory".into()
+        } else {
+            kind_of_file(&name).into()
+        },
+        size: if is_dir { 0 } else { meta.len() },
+        modified_ms: modified_ms(&meta),
+        children: Vec::new(),
+    })
+}
+
+fn copy_entry_recursive(source: &Path, target: &Path) -> io::Result<()> {
+    let metadata = fs::symlink_metadata(source)?;
+    if metadata.file_type().is_symlink() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "跨磁盘移动时暂不支持符号链接",
+        ));
+    }
+    if metadata.is_dir() {
+        fs::create_dir(target)?;
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            copy_entry_recursive(&entry.path(), &target.join(entry.file_name()))?;
+        }
+        Ok(())
+    } else {
+        fs::copy(source, target).map(|_| ())
+    }
+}
+
+fn move_entry_on_disk(source: &Path, target: &Path) -> io::Result<()> {
+    match fs::rename(source, target) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+            if let Err(copy_error) = copy_entry_recursive(source, target) {
+                let _ = fs::remove_dir_all(target).or_else(|_| fs::remove_file(target));
+                return Err(copy_error);
+            }
+            if source.is_dir() {
+                fs::remove_dir_all(source)
+            } else {
+                fs::remove_file(source)
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+
 fn atomic_write(target: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = target
         .parent()
@@ -434,7 +587,12 @@ fn parse_supported_text(mut bytes: Vec<u8>) -> ApiResult<String> {
 }
 
 #[tauri::command]
-pub fn open_workspace(path: String, state: State<'_, WorkspaceState>) -> ApiResult<WorkspaceTree> {
+pub fn open_workspace(
+    path: String,
+    app: AppHandle,
+    state: State<'_, WorkspaceState>,
+    watchers: State<'_, WatchState>,
+) -> ApiResult<WorkspaceTree> {
     let candidate = PathBuf::from(&path);
     if !candidate.is_absolute() {
         return Err(ApiError::new(
@@ -452,12 +610,19 @@ pub fn open_workspace(path: String, state: State<'_, WorkspaceState>) -> ApiResu
         return Err(ApiError::new("NOT_A_DIRECTORY", "请选择一个文件夹。"));
     }
     let tree = build_tree(&root)?;
-    let mut roots = state
-        .roots
-        .lock()
-        .map_err(|_| ApiError::new("STATE_ERROR", "工作区状态暂时不可用，请重试。"))?;
-    if !roots.iter().any(|existing| existing == &root) {
-        roots.push(root);
+    {
+        let mut roots = state
+            .roots
+            .lock()
+            .map_err(|_| ApiError::new("STATE_ERROR", "工作区状态暂时不可用，请重试。"))?;
+        if !roots.iter().any(|existing| existing == &root) {
+            roots.push(root.clone());
+        }
+    }
+    // A watch failure must never stop a folder from opening; manual refresh
+    // and keyboard polling continue to work as a fallback.
+    if let Err(error) = watchers.watch(&app, &root) {
+        eprintln!("简墨：无法监听 {}：{error}", root.display());
     }
     Ok(tree)
 }
@@ -472,14 +637,28 @@ pub fn list_workspaces(state: State<'_, WorkspaceState>) -> ApiResult<Vec<Worksp
 }
 
 #[tauri::command]
-pub fn remove_workspace(root: String, state: State<'_, WorkspaceState>) -> ApiResult<()> {
+pub fn remove_workspace(
+    root: String,
+    state: State<'_, WorkspaceState>,
+    watchers: State<'_, WatchState>,
+) -> ApiResult<()> {
     let candidate = PathBuf::from(&root);
     let canonical = fs::canonicalize(&candidate).unwrap_or_else(|_| candidate.clone());
-    let mut roots = state
-        .roots
-        .lock()
-        .map_err(|_| ApiError::new("STATE_ERROR", "工作区状态暂时不可用，请重试。"))?;
-    roots.retain(|item| item != &canonical && item != &candidate);
+    let removed = {
+        let mut roots = state
+            .roots
+            .lock()
+            .map_err(|_| ApiError::new("STATE_ERROR", "工作区状态暂时不可用，请重试。"))?;
+        let removed = roots
+            .iter()
+            .find(|item| *item == &canonical || **item == candidate)
+            .cloned();
+        roots.retain(|item| item != &canonical && item != &candidate);
+        removed
+    };
+    if let Some(path) = removed {
+        watchers.unwatch(&path);
+    }
     Ok(())
 }
 
@@ -732,25 +911,15 @@ pub fn create_text_file(
     root: String,
     name: String,
     kind: String,
+    parent: Option<String>,
     state: State<'_, WorkspaceState>,
 ) -> ApiResult<FileNode> {
     let roots = state.roots()?;
-    let requested = PathBuf::from(&root);
-    let canonical_root = fs::canonicalize(&requested).unwrap_or_else(|_| requested.clone());
-    let root = roots
-        .iter()
-        .find(|item| *item == &canonical_root || *item == &requested)
-        .cloned()
-        .ok_or_else(|| {
-            ApiError::new(
-                "OUTSIDE_WORKSPACE",
-                "只能在你已加入工作区的文件夹里新建文件。",
-            )
-        })?;
     let _write_guard = state
         .write_lock
         .lock()
         .map_err(|_| ApiError::new("STATE_ERROR", "文件状态暂时不可用，请重试。"))?;
+    let (directory, owner) = creation_parent(&roots, &root, parent.as_deref())?;
     let trimmed = name.trim();
     validate_new_file_name(trimmed)?;
     let wants_extension = !trimmed.starts_with('.') && !trimmed.contains('.');
@@ -765,8 +934,8 @@ pub fn create_text_file(
         trimmed.to_string()
     };
     validate_new_file_name(&file_name)?;
-    let target = root.join(&file_name);
-    if target.exists() {
+    let target = directory.join(&file_name);
+    if entry_exists(&target) {
         return Err(ApiError::new(
             "ALREADY_EXISTS",
             format!("「{file_name}」已经存在。"),
@@ -794,22 +963,319 @@ pub fn create_text_file(
             format!("文件已创建，但无法定位它：{}", friendly_io(&e)),
         )
     })?;
-    let meta = fs::metadata(&canonical).map_err(|e| {
+    let _ = file_name;
+    single_node(&canonical, &owner)
+}
+
+#[tauri::command]
+pub fn create_folder(
+    root: String,
+    parent: Option<String>,
+    name: String,
+    state: State<'_, WorkspaceState>,
+) -> ApiResult<FileNode> {
+    let roots = state.roots()?;
+    let _write_guard = state
+        .write_lock
+        .lock()
+        .map_err(|_| ApiError::new("STATE_ERROR", "文件状态暂时不可用，请重试。"))?;
+    let (directory, owner) = creation_parent(&roots, &root, parent.as_deref())?;
+    let trimmed = name.trim();
+    validate_new_file_name(trimmed)?;
+    let target = directory.join(trimmed);
+    if entry_exists(&target) {
+        return Err(ApiError::new(
+            "ALREADY_EXISTS",
+            format!("「{trimmed}」已经存在。"),
+        ));
+    }
+    fs::create_dir(&target).map_err(|e| {
         ApiError::new(
-            "READ_FAILED",
-            format!("文件已创建，但无法读取它：{}", friendly_io(&e)),
+            "CREATE_FAILED",
+            format!("无法创建文件夹：{}", friendly_io(&e)),
         )
     })?;
-    Ok(FileNode {
-        name: file_name,
-        path: canonical.to_string_lossy().to_string(),
-        relative_path: relative_string(&root, &canonical),
-        is_dir: false,
-        kind: kind_of_file(&canonical.to_string_lossy()).into(),
-        size: 0,
-        modified_ms: modified_ms(&meta),
-        children: Vec::new(),
-    })
+    let canonical = fs::canonicalize(&target).map_err(|e| {
+        ApiError::new(
+            "CREATE_FAILED",
+            format!("文件夹已创建，但无法定位它：{}", friendly_io(&e)),
+        )
+    })?;
+    single_node(&canonical, &owner)
+}
+
+#[tauri::command]
+pub fn rename_entry(
+    path: String,
+    new_name: String,
+    state: State<'_, WorkspaceState>,
+) -> ApiResult<String> {
+    let roots = state.roots()?;
+    let _write_guard = state
+        .write_lock
+        .lock()
+        .map_err(|_| ApiError::new("STATE_ERROR", "文件状态暂时不可用，请重试。"))?;
+    let (source, _) = resolve_entry(&roots, &path)?;
+    ensure_entry_is_not_protected(&roots, &source)?;
+    let trimmed = new_name.trim();
+    validate_new_file_name(trimmed)?;
+    let parent = source
+        .parent()
+        .ok_or_else(|| ApiError::new("INVALID_PATH", "无法重命名这个位置。"))?;
+    let target = parent.join(trimmed);
+    if target == source {
+        return Ok(source.to_string_lossy().to_string());
+    }
+    if entry_exists(&target) {
+        return Err(ApiError::new(
+            "ALREADY_EXISTS",
+            format!("同一位置已经有「{trimmed}」。"),
+        ));
+    }
+    fs::rename(&source, &target)
+        .map_err(|e| ApiError::new("RENAME_FAILED", format!("无法重命名：{}", friendly_io(&e))))?;
+    fs::canonicalize(&target)
+        .map(|value| value.to_string_lossy().to_string())
+        .map_err(|e| {
+            ApiError::new(
+                "RENAME_FAILED",
+                format!("已重命名，但无法定位新路径：{}", friendly_io(&e)),
+            )
+        })
+}
+
+#[tauri::command]
+pub fn move_entry(
+    path: String,
+    destination: String,
+    state: State<'_, WorkspaceState>,
+) -> ApiResult<String> {
+    let roots = state.roots()?;
+    let _write_guard = state
+        .write_lock
+        .lock()
+        .map_err(|_| ApiError::new("STATE_ERROR", "文件状态暂时不可用，请重试。"))?;
+    let (source, _) = resolve_entry(&roots, &path)?;
+    ensure_entry_is_not_protected(&roots, &source)?;
+    let (directory, _) = ensure_dir_in_workspace(&roots, &destination)?;
+    if source.is_dir() && directory.starts_with(&source) {
+        return Err(ApiError::new(
+            "INVALID_MOVE",
+            "不能把文件夹移动到它自己或它的子文件夹里。",
+        ));
+    }
+    if source.parent() == Some(directory.as_path()) {
+        return Err(ApiError::new("INVALID_MOVE", "它已经在这个文件夹里了。"));
+    }
+    let Some(file_name) = source.file_name() else {
+        return Err(ApiError::new("INVALID_PATH", "无法移动这个位置。"));
+    };
+    let target = directory.join(file_name);
+    if entry_exists(&target) {
+        return Err(ApiError::new(
+            "ALREADY_EXISTS",
+            format!("目标文件夹里已经有「{}」。", file_name.to_string_lossy()),
+        ));
+    }
+    move_entry_on_disk(&source, &target).map_err(|e| {
+        ApiError::new(
+            "MOVE_FAILED",
+            format!(
+                "无法移动：{}。如果目标在另一块磁盘上，或文件正被占用，可能会失败。",
+                friendly_io(&e)
+            ),
+        )
+    })?;
+    fs::canonicalize(&target)
+        .map(|value| value.to_string_lossy().to_string())
+        .map_err(|e| {
+            ApiError::new(
+                "MOVE_FAILED",
+                format!("已移动，但无法定位新路径：{}", friendly_io(&e)),
+            )
+        })
+}
+
+#[tauri::command]
+pub fn trash_entry(path: String, state: State<'_, WorkspaceState>) -> ApiResult<()> {
+    let roots = state.roots()?;
+    let _write_guard = state
+        .write_lock
+        .lock()
+        .map_err(|_| ApiError::new("STATE_ERROR", "文件状态暂时不可用，请重试。"))?;
+    let (source, _) = resolve_entry(&roots, &path)?;
+    ensure_entry_is_not_protected(&roots, &source)?;
+    trash::delete(&source)
+        .map_err(|e| ApiError::new("TRASH_FAILED", format!("无法移入系统废纸篓：{e}")))
+}
+
+fn image_mime(name: &str) -> Option<&'static str> {
+    let extension = Path::new(name)
+        .extension()
+        .map(|value| value.to_string_lossy().to_ascii_lowercase())?;
+    match extension.as_str() {
+        "avif" => Some("image/avif"),
+        "bmp" => Some("image/bmp"),
+        "gif" => Some("image/gif"),
+        "ico" => Some("image/x-icon"),
+        "jpeg" | "jpg" => Some("image/jpeg"),
+        "png" => Some("image/png"),
+        "svg" => Some("image/svg+xml"),
+        "webp" => Some("image/webp"),
+        _ => None,
+    }
+}
+
+fn percent_decode_path(input: &str) -> ApiResult<String> {
+    let bytes = input.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            if index + 2 >= bytes.len() {
+                return Err(ApiError::new(
+                    "INVALID_IMAGE_SOURCE",
+                    "图片路径里的百分号编码不完整。",
+                ));
+            }
+            let high = (bytes[index + 1] as char)
+                .to_digit(16)
+                .ok_or_else(|| ApiError::new("INVALID_IMAGE_SOURCE", "图片路径编码无效。"))?;
+            let low = (bytes[index + 2] as char)
+                .to_digit(16)
+                .ok_or_else(|| ApiError::new("INVALID_IMAGE_SOURCE", "图片路径编码无效。"))?;
+            decoded.push((high * 16 + low) as u8);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded)
+        .map_err(|_| ApiError::new("INVALID_IMAGE_SOURCE", "图片路径不是有效的 UTF-8。"))
+}
+
+fn looks_like_remote_source(source: &str) -> bool {
+    if source.starts_with("//") {
+        return true;
+    }
+    if let Some(colon) = source.find(':') {
+        let scheme = &source[..colon];
+        if scheme.len() > 1
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Resolve a relative/absolute local image reference against the open document.
+/// Only regular image files inside a registered workspace root are readable.
+fn resolve_local_image(
+    roots: &[PathBuf],
+    doc_path: &str,
+    source: &str,
+) -> ApiResult<(PathBuf, &'static str)> {
+    let trimmed = source.trim();
+    if trimmed.is_empty() {
+        return Err(ApiError::new("INVALID_IMAGE_SOURCE", "图片地址是空的。"));
+    }
+    if looks_like_remote_source(trimmed) {
+        return Err(ApiError::new(
+            "REMOTE_IMAGE_BLOCKED",
+            "阅读视图不会自动加载外部或带协议的图片地址。",
+        ));
+    }
+    let without_suffix = trimmed.split(['#', '?']).next().unwrap_or(trimmed);
+    let decoded = percent_decode_path(without_suffix)?;
+    if decoded.trim().is_empty() || decoded.contains('\0') {
+        return Err(ApiError::new("INVALID_IMAGE_SOURCE", "图片地址无效。"));
+    }
+
+    let doc = PathBuf::from(doc_path);
+    if !doc.is_absolute() {
+        return Err(ApiError::new("INVALID_PATH", "文档路径必须是绝对路径。"));
+    }
+    let Some(parent) = doc.parent() else {
+        return Err(ApiError::new("INVALID_PATH", "无法确定文档所在文件夹。"));
+    };
+    let canonical_parent = fs::canonicalize(parent).map_err(|e| {
+        ApiError::new(
+            "IMAGE_NOT_FOUND",
+            format!("无法定位文档所在文件夹：{}", friendly_io(&e)),
+        )
+    })?;
+    if containing_root(roots, &canonical_parent).is_none() {
+        return Err(ApiError::new(
+            "OUTSIDE_WORKSPACE",
+            "只能预览已加入工作区文件夹里的图片。",
+        ));
+    }
+    let candidate = PathBuf::from(&decoded);
+    let joined = if candidate.is_absolute() {
+        candidate
+    } else {
+        canonical_parent.join(candidate)
+    };
+    let canonical = fs::canonicalize(&joined).map_err(|e| {
+        ApiError::new(
+            "IMAGE_NOT_FOUND",
+            format!("找不到这张图片：{}", friendly_io(&e)),
+        )
+    })?;
+    if containing_root(roots, &canonical).is_none() {
+        return Err(ApiError::new(
+            "OUTSIDE_WORKSPACE",
+            "出于安全考虑，只能预览已加入工作区文件夹里的图片。",
+        ));
+    }
+    if !canonical.is_file() {
+        return Err(ApiError::new(
+            "INVALID_IMAGE_PATH",
+            "这个路径不是图片文件。",
+        ));
+    }
+    let Some(mime) = canonical
+        .file_name()
+        .and_then(|name| image_mime(&name.to_string_lossy()))
+    else {
+        return Err(ApiError::new(
+            "UNSUPPORTED_IMAGE_TYPE",
+            "支持 PNG、JPEG、GIF、WebP、AVIF、BMP、ICO 和 SVG 图片。",
+        ));
+    };
+    Ok((canonical, mime))
+}
+
+#[tauri::command]
+pub fn read_local_image(
+    doc_path: String,
+    src: String,
+    state: State<'_, WorkspaceState>,
+) -> ApiResult<String> {
+    let roots = state.roots()?;
+    let (path, mime) = resolve_local_image(&roots, &doc_path, &src)?;
+    let meta = fs::metadata(&path).map_err(|e| {
+        ApiError::new(
+            "READ_FAILED",
+            format!("无法读取图片信息：{}", friendly_io(&e)),
+        )
+    })?;
+    if meta.len() > MAX_IMAGE_BYTES {
+        return Err(ApiError::new(
+            "IMAGE_TOO_LARGE",
+            format!(
+                "图片超过 25 MB 上限，暂不内嵌预览（{} MB）。",
+                ((meta.len() as f64 / 1_048_576.0) * 10.0).round() / 10.0
+            ),
+        ));
+    }
+    let bytes = fs::read(&path)
+        .map_err(|e| ApiError::new("READ_FAILED", format!("无法读取图片：{}", friendly_io(&e))))?;
+    Ok(format!("data:{mime};base64,{}", BASE64.encode(bytes)))
 }
 
 #[tauri::command]
@@ -933,6 +1399,152 @@ pub fn get_file_snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{json, Value};
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::test::{
+        get_ipc_response, mock_builder, mock_context, noop_assets, MockRuntime, INVOKE_KEY,
+    };
+    use tauri::webview::InvokeRequest;
+    use tauri::{Manager, WebviewWindow};
+
+    fn invoke_mock(
+        window: &WebviewWindow<MockRuntime>,
+        command: &str,
+        args: Value,
+    ) -> Result<Value, Value> {
+        let request = InvokeRequest {
+            cmd: command.to_string(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: if cfg!(any(windows, target_os = "android")) {
+                "http://tauri.localhost"
+            } else {
+                "tauri://localhost"
+            }
+            .parse()
+            .unwrap(),
+            body: InvokeBody::Json(args),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_string(),
+        };
+        match get_ipc_response(window, request) {
+            Ok(body) => Ok(body
+                .deserialize::<Value>()
+                .expect("command response should be JSON")),
+            Err(error) => Err(error),
+        }
+    }
+
+    #[test]
+    fn tauri_file_management_commands_round_trip_through_ipc() {
+        let sandbox = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(sandbox.path()).unwrap();
+        let app = mock_builder()
+            .manage(WorkspaceState::new())
+            .invoke_handler(tauri::generate_handler![
+                create_text_file,
+                create_folder,
+                rename_entry,
+                move_entry,
+                list_workspaces,
+                read_local_image
+            ])
+            .build(mock_context(noop_assets()))
+            .expect("build mock Tauri app");
+        app.state::<WorkspaceState>()
+            .roots
+            .lock()
+            .unwrap()
+            .push(root.clone());
+        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .expect("build mock webview window");
+        let root_text = root.to_string_lossy().to_string();
+
+        let folder = invoke_mock(
+            &window,
+            "create_folder",
+            json!({ "root": root_text, "parent": null, "name": "笔记" }),
+        )
+        .expect("create_folder succeeds");
+        let folder_path = folder["path"].as_str().unwrap().to_string();
+        assert_eq!(folder["name"], "笔记");
+        assert!(Path::new(&folder_path).is_dir());
+
+        let file = invoke_mock(
+            &window,
+            "create_text_file",
+            json!({
+                "root": root_text,
+                "parent": folder_path,
+                "name": "大纲",
+                "kind": "markdown"
+            }),
+        )
+        .expect("create_text_file succeeds");
+        let file_path = file["path"].as_str().unwrap().to_string();
+        assert_eq!(file["name"], "大纲.md");
+        assert_eq!(
+            Path::new(&file_path).parent().unwrap(),
+            Path::new(&folder_path)
+        );
+        assert!(Path::new(&file_path).is_file());
+
+        let renamed = invoke_mock(
+            &window,
+            "rename_entry",
+            json!({ "path": file_path, "newName": "提纲.md" }),
+        )
+        .expect("rename_entry succeeds");
+        let renamed_path = renamed.as_str().unwrap().to_string();
+        assert!(renamed_path.ends_with("提纲.md"));
+        assert!(!Path::new(&file_path).exists());
+        assert!(Path::new(&renamed_path).is_file());
+
+        let archive = invoke_mock(
+            &window,
+            "create_folder",
+            json!({ "root": root_text, "parent": null, "name": "归档" }),
+        )
+        .expect("create destination folder");
+        let archive_path = archive["path"].as_str().unwrap().to_string();
+        let moved = invoke_mock(
+            &window,
+            "move_entry",
+            json!({ "path": renamed_path, "destination": archive_path }),
+        )
+        .expect("move_entry succeeds");
+        let moved_path = moved.as_str().unwrap().to_string();
+        assert_eq!(Path::new(&moved_path), root.join("归档").join("提纲.md"));
+        assert!(Path::new(&moved_path).is_file());
+
+        let same_folder = invoke_mock(
+            &window,
+            "move_entry",
+            json!({ "path": moved_path, "destination": archive_path }),
+        )
+        .expect_err("moving into current parent is rejected");
+        assert_eq!(same_folder["code"], "INVALID_MOVE");
+
+        let tree =
+            invoke_mock(&window, "list_workspaces", json!({})).expect("list_workspaces succeeds");
+        assert_eq!(tree.as_array().unwrap().len(), 1);
+        assert_eq!(tree[0]["fileCount"], 1);
+        assert_eq!(tree[0]["dirCount"], 2);
+
+        let image = fs::canonicalize(&folder_path).unwrap().join("封面.png");
+        let bytes = [137u8, 80, 78, 71];
+        fs::write(&image, bytes).unwrap();
+        let data_url = invoke_mock(
+            &window,
+            "read_local_image",
+            json!({ "docPath": moved_path, "src": "../笔记/封面.png" }),
+        )
+        .expect("read_local_image succeeds");
+        let text = data_url.as_str().unwrap();
+        let encoded = text.strip_prefix("data:image/png;base64,").unwrap();
+        assert_eq!(BASE64.decode(encoded).unwrap(), bytes);
+    }
 
     #[test]
     fn kinds_are_classified_by_extension() {
@@ -1105,5 +1717,112 @@ mod tests {
             })
             .collect();
         assert!(leftovers.is_empty());
+    }
+
+    #[test]
+    fn creation_parents_must_be_registered_directories() {
+        let root_dir = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(root_dir.path()).unwrap();
+        let nested = root.join("chapters");
+        fs::create_dir(&nested).unwrap();
+        let roots = vec![root.clone()];
+        let root_text = root.to_string_lossy().to_string();
+
+        let (directory, owner) = creation_parent(&roots, &root_text, None).unwrap();
+        assert_eq!(directory, root);
+        assert_eq!(owner, root);
+
+        let nested_text = nested.to_string_lossy().to_string();
+        let (directory, owner) = creation_parent(&roots, &root_text, Some(&nested_text)).unwrap();
+        assert_eq!(directory, fs::canonicalize(&nested).unwrap());
+        assert_eq!(owner, root);
+
+        let file = nested.join("not-a-folder.md");
+        fs::write(&file, "x").unwrap();
+        assert_eq!(
+            creation_parent(&roots, &root_text, Some(file.to_str().unwrap()))
+                .unwrap_err()
+                .code,
+            "NOT_A_DIRECTORY"
+        );
+    }
+
+    #[test]
+    fn roots_and_their_ancestors_are_protected_from_tree_edits() {
+        let outer = tempfile::tempdir().unwrap();
+        let outer_root = fs::canonicalize(outer.path()).unwrap();
+        let nested = outer_root.join("nested");
+        fs::create_dir(&nested).unwrap();
+        let nested_root = fs::canonicalize(&nested).unwrap();
+        let file = nested.join("draft.md");
+        fs::write(&file, "draft").unwrap();
+        let roots = vec![outer_root.clone(), nested_root.clone()];
+
+        assert_eq!(
+            ensure_entry_is_not_protected(&roots, &outer_root)
+                .unwrap_err()
+                .code,
+            "PROTECTED_ENTRY"
+        );
+        assert_eq!(
+            ensure_entry_is_not_protected(&roots, &nested_root)
+                .unwrap_err()
+                .code,
+            "PROTECTED_ENTRY"
+        );
+        assert!(ensure_entry_is_not_protected(&roots, &file).is_ok());
+    }
+
+    #[test]
+    fn move_helper_moves_a_file_into_a_child_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("draft.md");
+        let folder = dir.path().join("archive");
+        let target = folder.join("draft.md");
+        fs::write(&source, "draft").unwrap();
+        fs::create_dir(&folder).unwrap();
+
+        move_entry_on_disk(&source, &target).unwrap();
+        assert!(!source.exists());
+        assert_eq!(fs::read_to_string(target).unwrap(), "draft");
+    }
+
+    #[test]
+    fn local_images_are_percent_decoded_and_path_fenced() {
+        let workspace = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(workspace.path()).unwrap();
+        let docs = root.join("docs");
+        let assets = docs.join("assets");
+        fs::create_dir_all(&assets).unwrap();
+        let image = assets.join("封面 1.png");
+        fs::write(&image, [137u8, 80, 78, 71]).unwrap();
+        let doc = docs.join("note.md");
+        fs::write(&doc, "# 图片").unwrap();
+        let roots = vec![root.clone()];
+        let doc_text = doc.to_string_lossy().to_string();
+
+        assert_eq!(percent_decode_path("封面%201.png").unwrap(), "封面 1.png");
+        let (resolved, mime) =
+            resolve_local_image(&roots, &doc_text, "assets/封面%201.png").unwrap();
+        assert_eq!(resolved, fs::canonicalize(&image).unwrap());
+        assert_eq!(mime, "image/png");
+
+        let outside_image = outside.path().join("secret.png");
+        fs::write(&outside_image, [137u8, 80, 78, 71]).unwrap();
+        assert_eq!(
+            resolve_local_image(&roots, &doc_text, outside_image.to_str().unwrap())
+                .unwrap_err()
+                .code,
+            "OUTSIDE_WORKSPACE"
+        );
+        assert_eq!(
+            resolve_local_image(&roots, &doc_text, "https://example.com/a.png")
+                .unwrap_err()
+                .code,
+            "REMOTE_IMAGE_BLOCKED"
+        );
+        assert_eq!(image_mime("cover.WEBP"), Some("image/webp"));
+        assert_eq!(image_mime("notes.md"), None);
     }
 }

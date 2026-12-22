@@ -1,14 +1,18 @@
 import {
+  createFolder,
   createTextFile,
   errorMessage,
   getFileSnapshot,
   listWorkspaces,
+  moveEntry,
   openWorkspace as openWorkspaceApi,
   parseApiError,
   readTextFile,
   removeWorkspace as removeWorkspaceApi,
+  renameEntry,
   restoreTextFile,
   saveTextFile,
+  trashEntry,
 } from '../api';
 import {
   loadPreferences,
@@ -30,7 +34,7 @@ import type {
   WorkspaceTree,
 } from '../types';
 import { editorRegistry } from '../editor/registry';
-import { findContainingRoot, isPathInsideRoot } from '../utils/paths';
+import { fileNameOf, findContainingRoot, isPathInsideRoot, kindOfFileName } from '../utils/paths';
 
 /**
  * All workspace/document state lives in this one reactive object.
@@ -48,6 +52,7 @@ export class AppState {
   newFileOpen = $state(false);
   newFileKind = $state<'markdown' | 'json' | 'text'>('markdown');
   newFileRoot = $state<string | null>(null);
+  newFileParent = $state<string | null>(null);
   conflictDocId = $state<string | null>(null);
   toasts = $state<Toast[]>([]);
   treeLoading = $state(false);
@@ -58,6 +63,9 @@ export class AppState {
   private openingPaths = new Set<string>();
   private toastSeq = 0;
   private toastTimers = new Map<number, number>();
+  private refreshPromise: Promise<void> | null = null;
+  private refreshNeeded = false;
+  private treeRefreshTimer: number | null = null;
 
   get activeDoc(): DocTab | null {
     return this.docs.find((doc) => doc.id === this.activeId) ?? null;
@@ -138,16 +146,23 @@ export class AppState {
     return activeRoot ?? this.workspaces[0]?.root ?? null;
   }
 
-  openNewFileModal(kind: 'markdown' | 'json' | 'text' = 'markdown', root?: string): void {
+  openNewFileModal(
+    kind: 'markdown' | 'json' | 'text' = 'markdown',
+    root?: string,
+    parent: string | null = null,
+  ): void {
     if (this.workspaces.length === 0) return;
+    const target = this.newFileTarget(root);
     this.newFileKind = kind;
-    this.newFileRoot = this.newFileTarget(root);
+    this.newFileRoot = target;
+    this.newFileParent = target && parent && isPathInsideRoot(parent, target) ? parent : null;
     this.newFileOpen = true;
   }
 
   closeNewFileModal(): void {
     this.newFileOpen = false;
     this.newFileRoot = null;
+    this.newFileParent = null;
   }
 
   /** Shows a blocking conflict dialog for a document and hides lesser modals. */
@@ -236,17 +251,51 @@ export class AppState {
   }
 
   async refreshTree(): Promise<void> {
-    if (this.workspaces.length === 0 || this.treeLoading) return;
-    this.treeLoading = true;
-    try {
-      this.workspaces = await listWorkspaces();
-      this.rememberWorkspaces();
-      this.newFileRoot = this.newFileTarget(this.newFileRoot);
-    } catch (error) {
-      this.toast('error', errorMessage(error));
-    } finally {
-      this.treeLoading = false;
+    if (this.workspaces.length === 0) return;
+    if (this.refreshPromise) {
+      this.refreshNeeded = true;
+      return this.refreshPromise;
     }
+    this.refreshPromise = (async () => {
+      do {
+        this.refreshNeeded = false;
+        this.treeLoading = true;
+        try {
+          const trees = await listWorkspaces();
+          if (this.workspaces.length === 0) break;
+          this.workspaces = trees;
+          this.rememberWorkspaces();
+          const target = this.newFileTarget(this.newFileRoot);
+          this.newFileRoot = target;
+          if (this.newFileParent && !isPathInsideRoot(this.newFileParent, target ?? '')) {
+            this.newFileParent = null;
+          }
+          if (
+            this.newFileParent &&
+            !trees.some((tree) => isPathInsideRoot(this.newFileParent ?? '', tree.root))
+          ) {
+            this.newFileParent = null;
+          }
+        } catch (error) {
+          this.toast('error', errorMessage(error));
+        } finally {
+          this.treeLoading = false;
+        }
+      } while (this.refreshNeeded && this.workspaces.length > 0);
+    })().finally(() => {
+      this.refreshPromise = null;
+      this.treeLoading = false;
+    });
+    return this.refreshPromise;
+  }
+
+  /** Coalesces bursts of file-watcher notifications into one tree refresh. */
+  scheduleRefresh(delay = 90): void {
+    if (this.treeRefreshTimer !== null) window.clearTimeout(this.treeRefreshTimer);
+    this.treeRefreshTimer = window.setTimeout(() => {
+      this.treeRefreshTimer = null;
+      void this.refreshTree().then(() => this.checkExternalActive());
+    }, delay);
   }
 
   async openFile(node: FileNode): Promise<void> {
@@ -679,13 +728,135 @@ export class AppState {
     name: string,
     kind: 'markdown' | 'json' | 'text',
     root?: string,
+    parent?: string | null,
   ): Promise<boolean> {
     const targetRoot = this.newFileTarget(root ?? this.newFileRoot);
     if (!targetRoot) return false;
     try {
-      const node = await createTextFile(targetRoot, name, kind);
+      const targetParent =
+        parent === undefined
+          ? root === undefined
+            ? this.newFileParent
+            : null
+          : parent;
+      const node = await createTextFile(targetRoot, name, kind, targetParent);
       await this.refreshTree();
       await this.openFile(node);
+      return true;
+    } catch (error) {
+      this.toast('error', errorMessage(error));
+      return false;
+    }
+  }
+
+  async createFolderAt(
+    root: string,
+    parent: string | null,
+    name: string,
+  ): Promise<boolean> {
+    try {
+      await createFolder(root, parent, name);
+      await this.refreshTree();
+      this.toast('success', `已创建文件夹「${name}」`);
+      return true;
+    } catch (error) {
+      this.toast('error', errorMessage(error));
+      return false;
+    }
+  }
+
+  private docsUnder(path: string): DocTab[] {
+    return this.docs.filter((doc) => isPathInsideRoot(doc.path, path));
+  }
+
+  private async flushDocsBeforePathChange(path: string): Promise<boolean> {
+    const affected = this.docsUnder(path);
+    for (const doc of affected) {
+      if (doc.conflict) {
+        this.activateDoc(doc.id);
+        this.openConflict(doc.id);
+        this.toast('info', '这个位置有冲突中的文档，请先处理后再操作。');
+        return false;
+      }
+      if (doc.dirty || doc.saving) await this.saveDoc(doc.id, true);
+      const latest = this.findDoc(doc.id);
+      if (!latest || latest.dirty || latest.saving || latest.conflict) {
+        this.toast('info', '这个位置有尚未保存的文档，请先处理后再操作。');
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Rewrites the identity of already-open tabs after a rename or move. */
+  private rebaseOpenDocuments(oldPath: string, newPath: string): void {
+    const oldKey = oldPath.replace(/\\/g, '/').replace(/\/+$/, '');
+    const newKey = newPath.replace(/\\/g, '/').replace(/\/+$/, '');
+    const useBackslash = oldPath.includes('\\');
+    for (const doc of this.docs) {
+      const docKey = doc.path.replace(/\\/g, '/');
+      if (docKey !== oldKey && !docKey.startsWith(`${oldKey}/`)) continue;
+      const nextKeyRaw = `${newKey}${docKey.slice(oldKey.length)}`;
+      const nextPath = useBackslash ? nextKeyRaw.replace(/\//g, '\\') : nextKeyRaw;
+      const previousId = doc.id;
+      doc.path = nextPath;
+      doc.id = nextPath;
+      doc.name = fileNameOf(nextPath);
+      const nextKind = kindOfFileName(doc.name);
+      if (nextKind !== 'other') doc.kind = nextKind;
+      const workspace = this.rootForPath(nextPath);
+      if (workspace) {
+        doc.root = workspace.root;
+        doc.relativePath = nextPath
+          .slice(workspace.root.length)
+          .replace(/^[\\/]+/, '')
+          .replace(/\\/g, '/');
+      }
+      if (this.activeId === previousId) this.activeId = nextPath;
+      if (this.conflictDocId === previousId) this.conflictDocId = nextPath;
+    }
+  }
+
+  async renamePath(path: string, newName: string): Promise<boolean> {
+    if (!(await this.flushDocsBeforePathChange(path))) return false;
+    try {
+      const nextPath = await renameEntry(path, newName);
+      await this.refreshTree();
+      this.rebaseOpenDocuments(path, nextPath);
+      this.toast('success', `已重命名为「${fileNameOf(nextPath)}」`);
+      return true;
+    } catch (error) {
+      this.toast('error', errorMessage(error));
+      return false;
+    }
+  }
+
+  async movePath(path: string, destination: string): Promise<boolean> {
+    if (!(await this.flushDocsBeforePathChange(path))) return false;
+    try {
+      const nextPath = await moveEntry(path, destination);
+      await this.refreshTree();
+      this.rebaseOpenDocuments(path, nextPath);
+      this.toast('success', `已移动到「${fileNameOf(destination)}」`);
+      return true;
+    } catch (error) {
+      this.toast('error', errorMessage(error));
+      return false;
+    }
+  }
+
+  async trashPath(path: string): Promise<boolean> {
+    const affected = this.docsUnder(path);
+    if (affected.some((doc) => doc.dirty || doc.saving || doc.conflict)) {
+      this.toast('info', '这个位置有未保存或冲突中的文档，请先处理后再移入废纸篓。');
+      return false;
+    }
+    const ids = affected.map((doc) => doc.id);
+    try {
+      await trashEntry(path);
+      for (const id of ids) this.removeDoc(id);
+      await this.refreshTree();
+      this.toast('success', `「${fileNameOf(path)}」已移入废纸篓`);
       return true;
     } catch (error) {
       this.toast('error', errorMessage(error));

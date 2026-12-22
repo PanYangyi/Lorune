@@ -11,6 +11,7 @@
   let busy = $state(false);
   let input = $state<HTMLInputElement>();
   let targetRoot = $state(app.newFileRoot ?? app.workspaces[0]?.root ?? '');
+  let targetParent = $state(app.newFileParent ?? null);
 
   const kinds: { id: Kind; label: string; ext: string; blurb: string; icon: 'file-text' | 'braces' | 'file' }[] = [
     { id: 'markdown', label: 'Markdown', ext: '.md', blurb: '写作与阅读', icon: 'file-text' },
@@ -26,6 +27,11 @@
   const previewName = $derived(willAppend ? `${trimmed}${extension}` : trimmed);
   const targetName = $derived(
     app.workspaces.find((workspace) => workspace.root === targetRoot)?.name ?? '当前文件夹',
+  );
+  const targetLabel = $derived(
+    targetParent
+      ? `「${targetParent.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? '当前'}」文件夹`
+      : `「${targetName}」的根目录`,
   );
 
   onMount(() => {
@@ -55,7 +61,7 @@
     }
     error = '';
     busy = true;
-    const created = await app.createFile(trimmed, kind, targetRoot);
+    const created = await app.createFile(trimmed, kind, targetRoot, targetParent);
     busy = false;
     if (created) app.closeNewFileModal();
   }
@@ -113,7 +119,7 @@
           {:else if trimmed.includes('.')}
             保留你填写的后缀，并按对应类型打开。
           {:else}
-            文件会创建在「{targetName}」的根目录。
+            文件会创建在{targetLabel}。
           {/if}
         </p>
       {/if}
@@ -121,7 +127,12 @@
       {#if app.workspaces.length > 1}
         <label class="root-field">
           <span class="field-label">保存位置</span>
-          <select class="field root-select" bind:value={targetRoot} aria-label="选择新文件所属的工作区文件夹">
+          <select
+            class="field root-select"
+            bind:value={targetRoot}
+            onchange={() => (targetParent = null)}
+            aria-label="选择新文件所属的工作区文件夹"
+          >
             {#each app.workspaces as workspace (workspace.root)}
               <option value={workspace.root}>{workspace.name} — {workspace.root}</option>
             {/each}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findContainingRoot, isPathInsideRoot } from '../src/lib/utils/paths';
+import { findContainingRoot, isPathInsideRoot, kindOfFileName } from '../src/lib/utils/paths';
 
 describe('multi-folder workspace paths', () => {
   it('owns files in a root and in any of its nested folders', () => {
@@ -29,5 +29,13 @@ describe('multi-folder workspace paths', () => {
     expect(findContainingRoot('/work/notes/projects/a.md', roots)?.name).toBe('projects');
     expect(findContainingRoot('/work/notes/draft.md', roots)?.name).toBe('notes');
     expect(findContainingRoot('/elsewhere/a.md', roots)).toBeNull();
+  });
+
+  it('maps renamed files to the same kinds the backend reports', () => {
+    expect(kindOfFileName('提纲.md')).toBe('markdown');
+    expect(kindOfFileName('data.JSON')).toBe('json');
+    expect(kindOfFileName('config.yml')).toBe('text');
+    expect(kindOfFileName('README')).toBe('text');
+    expect(kindOfFileName('archive.zip')).toBe('other');
   });
 });

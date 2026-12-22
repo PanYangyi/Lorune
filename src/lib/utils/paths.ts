@@ -24,6 +24,29 @@ export function hasSupportedExtension(name: string): boolean {
   return !lower.includes('.');
 }
 
+const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown', 'mdx', 'mdown', 'mkd', 'mkdn', 'mdwn']);
+const TEXT_EXTENSIONS = new Set([
+  'txt', 'text', 'log', 'csv', 'tsv', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf',
+  'properties', 'xml', 'html', 'htm', 'svg', 'css', 'scss', 'sass', 'less', 'js', 'mjs',
+  'cjs', 'jsx', 'ts', 'tsx', 'py', 'rs', 'go', 'java', 'kt', 'kts', 'c', 'h', 'cc', 'cpp',
+  'cxx', 'hpp', 'cs', 'rb', 'php', 'swift', 'mm', 'sh', 'bash', 'zsh', 'fish', 'ps1',
+  'bat', 'cmd', 'sql', 'graphql', 'gql', 'vue', 'svelte', 'astro', 'env', 'gitignore',
+  'dockerignore', 'editorconfig', 'lock',
+]);
+
+/** Mirrors the backend extension mapping so open tabs can change kind on rename. */
+export function kindOfFileName(name: string): 'markdown' | 'json' | 'text' | 'other' {
+  const lower = name.toLowerCase();
+  const dot = lower.lastIndexOf('.');
+  if (dot < 0) return 'text';
+  if (dot === 0) return 'other';
+  const extension = lower.slice(dot + 1);
+  if (MARKDOWN_EXTENSIONS.has(extension)) return 'markdown';
+  if (extension === 'json') return 'json';
+  if (TEXT_EXTENSIONS.has(extension)) return 'text';
+  return 'other';
+}
+
 export function joinPath(root: string, relative: string): string {
   const sep = root.includes('\\') ? '\\' : '/';
   return `${root.replace(/[\\/]+$/, '')}${sep}${relative.replace(/^[\\/]+/, '').split('/').join(sep)}`;

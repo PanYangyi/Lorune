@@ -98,6 +98,28 @@ async function buildTree(root) {
 const trees = [];
 for (const root of workspaceRoots) trees.push(await buildTree(root));
 const treesByRoot = Object.fromEntries(trees.map((tree) => [tree.root, tree]));
+const imageDataByPath = {};
+async function collectImages(dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) await collectImages(full);
+    else if (/\.(png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i.test(entry.name)) {
+      const bytes = await readFile(full);
+      const ext = path.extname(entry.name).toLowerCase();
+      const mime =
+        ext === '.jpg' || ext === '.jpeg'
+          ? 'image/jpeg'
+          : ext === '.svg'
+            ? 'image/svg+xml'
+            : ext === '.ico'
+              ? 'image/x-icon'
+              : `image/${ext.slice(1)}`;
+      imageDataByPath[full] = `data:${mime};base64,${bytes.toString('base64')}`;
+    }
+  }
+}
+for (const root of workspaceRoots) await collectImages(root);
 const firstRoot = trees[0].root;
 const initial = allFiles[path.join(firstRoot, '欢迎回来.md')];
 const relativeInitial = initial.relativePath;
@@ -114,7 +136,7 @@ const context = await browser.newContext({
   locale: 'zh-CN',
 });
 
-await context.addInitScript(({ trees, treesByRoot, files, workspaceRoots, lastDocument, prefs }) => {
+await context.addInitScript(({ trees, treesByRoot, files, workspaceRoots, imageDataByPath, lastDocument, prefs }) => {
   window.__keylog = [];
   window.addEventListener('keydown', (event) => {
     window.__keylog.push({ key: event.key, code: event.code, meta: event.metaKey, ctrl: event.ctrlKey, shift: event.shiftKey, alt: event.altKey, target: event.target?.tagName });
@@ -169,6 +191,22 @@ await context.addInitScript(({ trees, treesByRoot, files, workspaceRoots, lastDo
             path: file.path, name: file.name, relativePath: file.relativePath,
             kind: file.kind, content: file.content, ...snapshot(file),
           };
+        }
+        case 'read_local_image': {
+          if (/^[a-z][a-z0-9+.-]*:/i.test(args.src.trim())) {
+            throw { code: 'REMOTE_IMAGE_BLOCKED', message: '阅读视图不会自动加载外部图片。' };
+          }
+          const decoded = decodeURIComponent(args.src.split(/[?#]/)[0].trim());
+          const parts = args.docPath.split('/');
+          parts.pop();
+          for (const part of decoded.split('/')) {
+            if (!part || part === '.') continue;
+            if (part === '..') parts.pop();
+            else parts.push(part);
+          }
+          const dataUrl = imageDataByPath[parts.join('/')];
+          if (!dataUrl) throw { code: 'IMAGE_NOT_FOUND', message: '找不到这张图片。' };
+          return dataUrl;
         }
         case 'get_file_snapshot':
         case 'get_file_meta': {
@@ -230,6 +268,7 @@ await context.addInitScript(({ trees, treesByRoot, files, workspaceRoots, lastDo
   trees,
   treesByRoot,
   files: allFiles,
+  imageDataByPath,
   workspaceRoots,
   lastDocument: { root: firstRoot, relativePath: relativeInitial },
   prefs: {
@@ -240,9 +279,15 @@ await context.addInitScript(({ trees, treesByRoot, files, workspaceRoots, lastDo
 const page = await context.newPage();
 const consoleErrors = [];
 page.on('console', (message) => {
-  if (message.type() === 'error') consoleErrors.push(message.text());
+  if (message.type() === 'error') {
+    consoleErrors.push(message.text());
+    console.error('[browser error]', message.text());
+  }
 });
-page.on('pageerror', (error) => consoleErrors.push(`pageerror: ${error.message}`));
+page.on('pageerror', (error) => {
+  consoleErrors.push(`pageerror: ${error.message}`);
+  console.error('[browser pageerror]', error.stack || error.message);
+});
 
 async function ready() {
   await page.waitForSelector('.cm-editor .cm-content', { timeout: 30000 });
@@ -273,9 +318,27 @@ await page.locator('.tab-main').filter({ hasText: '欢迎回来.md' }).first().c
 await page.waitForFunction(() => document.querySelector('.tab.active .tab-name')?.textContent?.includes('欢迎回来.md'));
 
 await page.locator('.view-switch button').nth(1).click();
+await page.waitForTimeout(1200);
 await page.waitForSelector('.md-body');
 await page.waitForTimeout(500);
 await capture('02-reading-light.png');
+
+// Rich Markdown: math, local image, Mermaid, task list and footnotes.
+await page.locator('.tree-row').filter({ hasText: '高级排版.md' }).click();
+await page.waitForFunction(() => document.querySelector('.tab.active .tab-name')?.textContent?.includes('高级排版.md'));
+await page.waitForSelector('.md-body .katex', { timeout: 15000 });
+await page.waitForSelector('.md-body .md-mermaid svg', { timeout: 20000 });
+await page.waitForSelector('.md-body .md-image-resolved img', { timeout: 15000 });
+await page.waitForTimeout(400);
+await capture('07-advanced-light.png');
+await page.locator('.reading-view').evaluate((element) => {
+  element.querySelector('.md-mermaid')?.scrollIntoView({ block: 'center' });
+});
+await page.waitForTimeout(300);
+await capture('08-mermaid-light.png');
+await page.locator('.tab-main').filter({ hasText: '欢迎回来.md' }).first().click();
+await page.waitForFunction(() => document.querySelector('.tab.active .tab-name')?.textContent?.includes('欢迎回来.md'));
+await page.waitForTimeout(250);
 
 await page.locator('.view-switch button').nth(0).click();
 await page.waitForSelector('.cm-editor .cm-content');

@@ -1,1 +1,2 @@
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+   Compiling jianmo v0.2.0 (/Users/macuser/个人创作/md编辑器创作/jianmo-editor/src-tauri)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.04s

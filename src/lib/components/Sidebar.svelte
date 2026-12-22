@@ -2,8 +2,10 @@
   import { app } from '../state/app.svelte';
   import { chooseAndAddFolders, refreshWorkspace } from '../actions';
   import { truncateMiddle } from '../utils/text';
+  import { isPathInsideRoot } from '../utils/paths';
   import type { FileNode, WorkspaceTree } from '../types';
   import Icon from './Icon.svelte';
+  import ManageDialog from './ManageDialog.svelte';
 
   interface Row {
     node: FileNode;
@@ -18,10 +20,28 @@
     collapsed: boolean;
   }
 
+  type ManageMode = 'folder' | 'rename' | 'move' | 'delete';
+
+  interface ManageState {
+    mode: ManageMode;
+    node?: FileNode;
+    root?: string;
+    parent?: string | null;
+  }
+
+  interface FileMenuState {
+    node: FileNode;
+    x: number;
+    y: number;
+  }
+
   let query = $state('');
   let expanded = $state<Record<string, boolean>>({});
   let collapsed = $state<Record<string, boolean>>({});
   let treeScroll = $state<HTMLElement | null>(null);
+  let fileMenu = $state<FileMenuState | null>(null);
+  let manage = $state<ManageState | null>(null);
+  let draggingPath = $state<string | null>(null);
   const initializedRoots = new Set<string>();
 
   const trimmedQuery = $derived(query.trim().toLowerCase());
@@ -119,6 +139,85 @@
   function clearFilter(): void {
     query = '';
   }
+
+  function openRowMenu(event: MouseEvent, node: FileNode): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const x = Math.min(event.clientX, Math.max(8, window.innerWidth - 196));
+    const y = Math.min(event.clientY, Math.max(8, window.innerHeight - 225));
+    fileMenu = { node, x, y };
+  }
+
+  function toggleRowMenu(event: MouseEvent, node: FileNode): void {
+    event.stopPropagation();
+    if (fileMenu?.node.path === node.path) {
+      fileMenu = null;
+      return;
+    }
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    fileMenu = {
+      node,
+      x: Math.min(rect.right - 176, window.innerWidth - 196),
+      y: Math.min(rect.bottom + 4, window.innerHeight - 225),
+    };
+  }
+
+  function openManage(
+    mode: ManageMode,
+    node?: FileNode,
+    root?: string,
+    parent: string | null = null,
+  ): void {
+    fileMenu = null;
+    manage = { mode, node, root: root ?? (node ? app.rootForPath(node.path)?.root : undefined), parent };
+  }
+
+  function menuAction(action: 'new-file' | 'new-folder' | 'rename' | 'move' | 'delete'): void {
+    const current = fileMenu;
+    if (!current) return;
+    const node = current.node;
+    if (action === 'new-file') {
+      fileMenu = null;
+      const root = app.rootForPath(node.path)?.root;
+      if (root) app.openNewFileModal('markdown', root, node.path);
+      return;
+    }
+    if (action === 'new-folder') {
+      openManage('folder', undefined, app.rootForPath(node.path)?.root, node.path);
+      return;
+    }
+    openManage(action, node);
+  }
+
+  function beganDrag(event: DragEvent, node: FileNode): void {
+    fileMenu = null;
+    draggingPath = node.path;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', node.path);
+    }
+  }
+
+  function draggedOver(event: DragEvent, destination: string | null): void {
+    if (!draggingPath) return;
+    if (destination && isPathInsideRoot(draggingPath, destination)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+  }
+
+  async function droppedOn(event: DragEvent, destination: string): Promise<void> {
+    if (!draggingPath) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const source = draggingPath;
+    draggingPath = null;
+    if (source === destination) return;
+    if (isPathInsideRoot(source, destination)) {
+      app.toast('info', '不能把文件夹移动到它自己里面。');
+      return;
+    }
+    await app.movePath(source, destination);
+  }
 </script>
 
 <aside class="sidebar" aria-label="工作区文件栏">
@@ -196,7 +295,12 @@
 
       <div class="root-list">
         {#each groups as group (group.tree.root)}
-          <section class="group" aria-label={group.tree.name}>
+          <section
+            class="group"
+            aria-label={group.tree.name}
+            ondragover={(event) => draggedOver(event, group.tree.root)}
+            ondrop={(event) => void droppedOn(event, group.tree.root)}
+          >
             <header class="group-head">
               <button
                 class="group-toggle"
@@ -213,6 +317,15 @@
                 <span class="group-name">{group.tree.name}</span>
               </button>
               <div class="group-actions">
+                <button
+                  class="root-action"
+                  type="button"
+                  title={`在「${group.tree.name}」中新建文件夹`}
+                  aria-label={`在 ${group.tree.name} 中新建文件夹`}
+                  onclick={() => openManage('folder', undefined, group.tree.root, null)}
+                >
+                  <Icon name="folder-plus" size={14} />
+                </button>
                 <button
                   class="root-action"
                   type="button"
@@ -244,29 +357,52 @@
               {:else}
                 <div class="tree" role="tree" aria-label={`${group.tree.name} 中的文件`}>
                   {#each group.rows as row (row.node.path)}
-                    <button
-                      class="tree-row"
-                      class:active={row.node.path === app.activeId}
-                      class:dir={row.node.isDir}
-                      class:unsupported={row.node.kind === 'other'}
-                      style={`--depth:${row.depth}`}
-                      type="button"
-                      role="treeitem"
-                      aria-expanded={row.node.isDir ? row.expanded : undefined}
-                      aria-selected={row.node.path === app.activeId}
-                      title={row.node.kind === 'other' ? `${row.node.name} · 暂不支持编辑` : row.node.relativePath}
-                      onclick={() => void activateRow(row)}
-                    >
-                      <span class="chevron" class:open={row.expanded}>
-                        {#if row.node.isDir && row.hasChildren}
-                          <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} size={11} />
-                        {/if}
-                      </span>
-                      <span class="node-icon">
-                        <Icon name={iconFor(row)} size={14} />
-                      </span>
-                      <span class="node-name">{row.node.name}</span>
-                    </button>
+                    <div class="tree-item" class:dragging={draggingPath === row.node.path} style={`--depth:${row.depth}`}>
+                      <button
+                        class="tree-row"
+                        class:active={row.node.path === app.activeId}
+                        class:dir={row.node.isDir}
+                        class:unsupported={row.node.kind === 'other'}
+                        type="button"
+                        role="treeitem"
+                        draggable="true"
+                        aria-expanded={row.node.isDir ? row.expanded : undefined}
+                        aria-selected={row.node.path === app.activeId}
+                        title={row.node.kind === 'other' ? `${row.node.name} · 暂不支持编辑` : row.node.relativePath}
+                        onclick={() => void activateRow(row)}
+                        oncontextmenu={(event) => openRowMenu(event, row.node)}
+                        ondragstart={(event) => beganDrag(event, row.node)}
+                        ondragend={() => (draggingPath = null)}
+                        ondragover={(event) => {
+                          if (row.node.isDir) draggedOver(event, row.node.path);
+                          else if (draggingPath) event.stopPropagation();
+                        }}
+                        ondrop={(event) => {
+                          if (row.node.isDir) void droppedOn(event, row.node.path);
+                        }}
+                      >
+                        <span class="chevron" class:open={row.expanded}>
+                          {#if row.node.isDir && row.hasChildren}
+                            <Icon name={row.expanded ? 'chevron-down' : 'chevron-right'} size={11} />
+                          {/if}
+                        </span>
+                        <span class="node-icon">
+                          <Icon name={iconFor(row)} size={14} />
+                        </span>
+                        <span class="node-name">{row.node.name}</span>
+                      </button>
+                      <button
+                        class="row-more"
+                        type="button"
+                        title="重命名、移动或移除"
+                        aria-label={`管理 ${row.node.name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={fileMenu?.node.path === row.node.path}
+                        onclick={(event) => toggleRowMenu(event, row.node)}
+                      >
+                        <Icon name="more-horizontal" size={15} />
+                      </button>
+                    </div>
                   {/each}
                 </div>
               {/if}
@@ -293,6 +429,56 @@
     </button>
   </div>
 </aside>
+
+{#if fileMenu}
+  <button
+    class="menu-scrim"
+    type="button"
+    aria-label="关闭文件菜单"
+    onclick={() => (fileMenu = null)}
+    oncontextmenu={(event) => {
+      event.preventDefault();
+      fileMenu = null;
+    }}
+  ></button>
+  <div class="file-menu" role="menu" style={`left:${fileMenu.x}px; top:${fileMenu.y}px`}>
+    {#if fileMenu.node.isDir}
+      <button role="menuitem" type="button" onclick={() => menuAction('new-file')}>
+        <Icon name="file-plus" size={14} />
+        <span>在此新建 Markdown</span>
+      </button>
+      <button role="menuitem" type="button" onclick={() => menuAction('new-folder')}>
+        <Icon name="folder-plus" size={14} />
+        <span>在此新建文件夹</span>
+      </button>
+      <div class="menu-separator"></div>
+    {/if}
+    <button role="menuitem" type="button" onclick={() => menuAction('rename')}>
+      <Icon name="pen-line" size={14} />
+      <span>重命名…</span>
+    </button>
+    <button role="menuitem" type="button" onclick={() => menuAction('move')}>
+      <Icon name="folder-input" size={14} />
+      <span>移动到…</span>
+    </button>
+    <div class="menu-separator"></div>
+    <button class="danger" role="menuitem" type="button" onclick={() => menuAction('delete')}>
+      <Icon name="trash" size={14} />
+      <span>移入废纸篓…</span>
+    </button>
+  </div>
+{/if}
+
+{#if manage}
+  <ManageDialog
+    mode={manage.mode}
+    node={manage.node}
+    root={manage.root}
+    parent={manage.parent}
+    onClose={() => (manage = null)}
+    onDone={() => (manage = null)}
+  />
+{/if}
 
 <style>
   .sidebar {
@@ -524,13 +710,27 @@
     gap: 1px;
   }
 
+  .tree-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .tree-item.dragging {
+    opacity: 0.42;
+  }
+
   .tree-row {
     display: flex;
     align-items: center;
+    flex: 1;
     gap: 4px;
     width: 100%;
+    min-width: 0;
     height: 25px;
     padding: 0 7px 0 calc(6px + var(--depth, 0) * 13px);
+    padding-right: 27px;
     border-radius: 5px;
     color: var(--text);
     font-size: 12px;
@@ -538,6 +738,42 @@
     transition:
       background-color 0.1s ease,
       color 0.1s ease;
+  }
+
+  .tree-row:focus-visible {
+    outline: 1px solid var(--focus-ring);
+    outline-offset: -1px;
+  }
+
+  .row-more {
+    position: absolute;
+    top: 50%;
+    right: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 21px;
+    height: 21px;
+    border-radius: 4px;
+    color: var(--text-faint);
+    opacity: 0;
+    transform: translateY(-50%);
+    transition:
+      opacity 0.1s ease,
+      background-color 0.1s ease,
+      color 0.1s ease;
+  }
+
+  .tree-item:hover .row-more,
+  .tree-item:focus-within .row-more,
+  .row-more[aria-expanded='true'] {
+    opacity: 1;
+  }
+
+  .row-more:hover,
+  .row-more[aria-expanded='true'] {
+    background: var(--surface-hover);
+    color: var(--text-strong);
   }
 
   .tree-row:hover {
@@ -643,5 +879,64 @@
   .footer-settings:hover {
     background: var(--surface-hover);
     color: var(--text);
+  }
+
+  .menu-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    width: 100%;
+    height: 100%;
+    cursor: default;
+  }
+
+  .file-menu {
+    position: fixed;
+    z-index: 81;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: 178px;
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-pop);
+  }
+
+  .file-menu button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 29px;
+    padding: 0 8px;
+    border-radius: 5px;
+    color: var(--text);
+    font-size: 12px;
+    text-align: left;
+  }
+
+  .file-menu button:hover,
+  .file-menu button:focus-visible {
+    background: var(--surface-hover);
+    color: var(--text-strong);
+    outline: none;
+  }
+
+  .file-menu button.danger {
+    color: var(--danger);
+  }
+
+  .file-menu button.danger:hover,
+  .file-menu button.danger:focus-visible {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .menu-separator {
+    height: 1px;
+    margin: 4px 3px;
+    background: var(--border);
   }
 </style>

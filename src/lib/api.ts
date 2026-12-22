@@ -13,6 +13,7 @@ import type {
   ProviderConfig,
   ProviderRef,
   SaveOutcome,
+  WorkspaceChange,
   WorkspaceTree,
 } from './types';
 
@@ -72,8 +73,40 @@ export function createTextFile(
   root: string,
   name: string,
   kind: 'markdown' | 'json' | 'text',
+  parent?: string | null,
 ): Promise<FileNode> {
-  return invoke<FileNode>('create_text_file', { root, name, kind });
+  return invoke<FileNode>('create_text_file', { root, name, kind, parent: parent ?? null });
+}
+
+export function createFolder(
+  root: string,
+  parent: string | null,
+  name: string,
+): Promise<FileNode> {
+  return invoke<FileNode>('create_folder', { root, parent, name });
+}
+
+export function renameEntry(path: string, newName: string): Promise<string> {
+  return invoke<string>('rename_entry', { path, newName });
+}
+
+export function moveEntry(path: string, destination: string): Promise<string> {
+  return invoke<string>('move_entry', { path, destination });
+}
+
+export function trashEntry(path: string): Promise<void> {
+  return invoke<void>('trash_entry', { path });
+}
+
+export function readLocalImage(docPath: string, src: string): Promise<string> {
+  return invoke<string>('read_local_image', { docPath, src });
+}
+
+export async function listenWorkspaceChanges(
+  handler: (change: WorkspaceChange) => void,
+): Promise<() => void> {
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<WorkspaceChange>('workspace-changed', (event) => handler(event.payload));
 }
 
 export function restoreTextFile(path: string, content: string): Promise<SaveOutcome> {

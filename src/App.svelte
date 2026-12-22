@@ -9,7 +9,7 @@
   import ConflictDialog from './lib/components/ConflictDialog.svelte';
   import Toasts from './lib/components/Toasts.svelte';
   import Icon from './lib/components/Icon.svelte';
-  import { errorMessage, isTauriRuntime } from './lib/api';
+  import { errorMessage, isTauriRuntime, listenWorkspaceChanges } from './lib/api';
   import { editorRegistry } from './lib/editor/registry';
   import { formatActiveDocument, openSafeExternalLink } from './lib/actions';
   import {
@@ -299,12 +299,23 @@
     };
     window.addEventListener('focus', onWindowFocus);
 
+    // The Rust watcher pushes changes immediately. This slow poll is only a
+    // fallback for platforms where the OS watcher could not be registered.
     const pollTimer = window.setInterval(() => {
       if (!document.hidden && app.activeDoc && !app.conflictDocId) void app.checkExternalActive();
-    }, 3500);
+    }, 15000);
 
     let unlistenClose: (() => void) | null = null;
+    let unlistenWorkspace: (() => void) | null = null;
     if (isTauriRuntime()) {
+      void listenWorkspaceChanges(() => app.scheduleRefresh())
+        .then((unlisten) => {
+          unlistenWorkspace = unlisten;
+        })
+        .catch((error) => {
+          console.warn('无法启动文件夹监听：', errorMessage(error));
+        });
+
       void (async () => {
         try {
           const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -339,6 +350,7 @@
       window.removeEventListener('focus', onWindowFocus);
       window.clearInterval(pollTimer);
       unlistenClose?.();
+      unlistenWorkspace?.();
     };
   });
 

@@ -20,6 +20,11 @@ export interface WorkspaceTree {
   truncated: boolean;
 }
 
+export interface WorkspaceChange {
+  root: string;
+  paths: string[];
+}
+
 export interface FileDocument {
   path: string;
   name: string;

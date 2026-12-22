@@ -1,6 +1,10 @@
 <script lang="ts">
+  import { onMount, tick } from 'svelte';
   import type { DocTab } from '../types';
   import { renderMarkdown } from '../markdown';
+  import { parseApiError, readLocalImage } from '../api';
+  import { errorMessage } from '../api';
+  import 'katex/dist/katex.min.css';
 
   interface Props {
     doc: DocTab;
@@ -10,8 +14,170 @@
 
   let { doc, onOpenLink, onEdit }: Props = $props();
   let body = $state<HTMLElement | null>(null);
+  let diagramTheme = $state<'light' | 'dark'>('light');
+  let renderGeneration = 0;
+  let diagramSequence = 0;
+  let mermaidLib: Promise<typeof import('mermaid')['default']> | null = null;
 
   const rendered = $derived(renderMarkdown(doc.content));
+
+  function rememberTheme(): void {
+    diagramTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  }
+
+  onMount(() => {
+    rememberTheme();
+    const observer = new MutationObserver(rememberTheme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+    return () => observer.disconnect();
+  });
+
+  function showLocalImage(element: HTMLElement, dataUrl: string, alt: string): void {
+    const image = document.createElement('img');
+    image.src = dataUrl;
+    image.alt = alt || '本地图片';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.draggable = false;
+    const caption = document.createElement('span');
+    caption.className = 'md-image-caption';
+    caption.textContent = alt || '本地图片';
+    element.replaceChildren(image, caption);
+    element.classList.add('md-image-resolved');
+    element.setAttribute('data-image-state', 'done');
+  }
+
+  function showImageError(element: HTMLElement, message: string): void {
+    const detail = element.querySelector<HTMLElement>('.md-image-copy small');
+    if (detail) detail.textContent = message;
+    element.classList.add('md-image-error');
+    element.setAttribute('data-image-state', 'error');
+  }
+
+  async function hydrateImages(generation: number, path: string, root: HTMLElement): Promise<void> {
+    const elements = Array.from(root.querySelectorAll<HTMLElement>('[data-md-image]'));
+    await Promise.all(
+      elements.map(async (element) => {
+        const src = element.dataset.src ?? '';
+        const alt = element.dataset.alt ?? '';
+        element.setAttribute('data-image-state', 'loading');
+        try {
+          const dataUrl = await readLocalImage(path, src);
+          if (generation !== renderGeneration || !element.isConnected) return;
+          showLocalImage(element, dataUrl, alt);
+        } catch (error) {
+          if (generation !== renderGeneration || !element.isConnected) return;
+          const parsed = parseApiError(error);
+          const message =
+            parsed.code === 'REMOTE_IMAGE_BLOCKED'
+              ? '外部图片不会自动加载，保护你的隐私'
+              : parsed.message;
+          showImageError(element, message);
+        }
+      }),
+    );
+  }
+
+  async function hydrateDiagrams(
+    generation: number,
+    root: HTMLElement,
+    theme: 'light' | 'dark',
+  ): Promise<void> {
+    const blocks = Array.from(root.querySelectorAll<HTMLElement>('pre.md-mermaid'));
+    if (blocks.length === 0) return;
+    if (!mermaidLib) mermaidLib = import('mermaid').then((module) => module.default);
+    try {
+      const mermaid = await mermaidLib;
+      if (generation !== renderGeneration) return;
+      const light = theme === 'dark'
+        ? {
+            primaryColor: '#262626',
+            primaryTextColor: '#e8e8e8',
+            primaryBorderColor: '#666666',
+            lineColor: '#a0a0a0',
+            secondaryColor: '#202020',
+            tertiaryColor: '#232323',
+            tertiaryBorderColor: '#555555',
+            tertiaryTextColor: '#e8e8e8',
+            mainBkg: '#262626',
+            nodeBorder: '#666666',
+            clusterBkg: '#1c1c1c',
+            clusterBorder: '#3f3f3f',
+            titleColor: '#e8e8e8',
+            edgeLabelBackground: '#161616',
+            textColor: '#e8e8e8',
+            labelTextColor: '#e8e8e8',
+            nodeTextColor: '#e8e8e8',
+          }
+        : {
+            primaryColor: '#f2f2f2',
+            primaryTextColor: '#1c1c1c',
+            primaryBorderColor: '#a3a3a3',
+            lineColor: '#707070',
+            secondaryColor: '#fafafa',
+            tertiaryColor: '#f6f6f6',
+            tertiaryBorderColor: '#cfcfcf',
+            tertiaryTextColor: '#1c1c1c',
+            mainBkg: '#f2f2f2',
+            nodeBorder: '#a3a3a3',
+            clusterBkg: '#fafafa',
+            clusterBorder: '#dedede',
+            titleColor: '#1c1c1c',
+            edgeLabelBackground: '#ffffff',
+            textColor: '#1c1c1c',
+            labelTextColor: '#1c1c1c',
+            nodeTextColor: '#1c1c1c',
+          };
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        theme: 'base',
+        themeVariables: light,
+        fontFamily: getComputedStyle(document.body).fontFamily,
+      });
+      for (const block of blocks) {
+        if (!block.dataset.source) block.dataset.source = block.textContent ?? '';
+        const source = block.dataset.source;
+        if (block.dataset.state === 'done' && block.dataset.theme === theme) continue;
+        block.dataset.theme = theme;
+        block.dataset.state = 'rendering';
+        block.classList.remove('md-mermaid-error');
+        try {
+          const id = `jianmo-mermaid-${++diagramSequence}`;
+          const result = await mermaid.render(id, source);
+          if (generation !== renderGeneration || !block.isConnected) return;
+          block.innerHTML = result.svg;
+          block.classList.add('md-mermaid-rendered');
+          block.dataset.state = 'done';
+          result.bindFunctions?.(block);
+        } catch (error) {
+          if (generation !== renderGeneration || !block.isConnected) continue;
+          block.classList.remove('md-mermaid-rendered');
+          block.classList.add('md-mermaid-error');
+          block.dataset.state = 'error';
+          block.textContent = `图表暂时无法渲染：${errorMessage(error)}\n\n${source}`;
+        }
+      }
+    } catch (error) {
+      for (const block of blocks) {
+        if (generation !== renderGeneration || !block.isConnected) return;
+        block.classList.add('md-mermaid-error');
+        block.dataset.state = 'error';
+        block.textContent = `图表库加载失败：${errorMessage(error)}`;
+      }
+    }
+  }
+
+  async function hydrateRichContent(theme: 'light' | 'dark', path: string): Promise<void> {
+    const generation = ++renderGeneration;
+    await tick();
+    const root = body;
+    if (!root) return;
+    await Promise.all([hydrateImages(generation, path, root), hydrateDiagrams(generation, root, theme)]);
+  }
 
   function followLink(event: MouseEvent): void {
     const element = event.target as Element | null;
@@ -27,6 +193,16 @@
     }
     onOpenLink(href);
   }
+
+  $effect(() => {
+    const html = rendered.html;
+    const theme = diagramTheme;
+    const path = doc.path;
+    // HTML is inserted by Svelte before this effect runs. Rewrites below stay
+    // inside the Markdown container and never touch the app's real controls.
+    void html;
+    void hydrateRichContent(theme, path);
+  });
 </script>
 
 <div class="reading-view">
@@ -346,6 +522,117 @@
     font-family: var(--font-ui);
     line-height: 1.45;
     letter-spacing: 0;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .md-body :global(.md-image-resolved) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .md-body :global(.md-image-resolved img) {
+    display: block;
+    max-width: 100%;
+    max-height: min(60vh, 520px);
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+  }
+
+  .md-body :global(.md-image-caption) {
+    color: var(--text-faint);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    line-height: 1.4;
+    letter-spacing: 0;
+  }
+
+  .md-body :global(.md-image-error) {
+    border-style: solid;
+    background: var(--surface);
+  }
+
+  .md-body :global(.md-image-error .md-image-badge) {
+    background: var(--border);
+    color: var(--text-strong);
+  }
+
+  .md-body :global(pre.md-mermaid) {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: none;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.8em;
+    text-align: center;
+  }
+
+  .md-body :global(pre.md-mermaid.md-mermaid-rendered) {
+    padding: 18px 16px;
+    background: var(--bg);
+    line-height: normal;
+  }
+
+  .md-body :global(pre.md-mermaid.md-mermaid-rendered svg) {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .md-body :global(pre.md-mermaid.md-mermaid-error) {
+    border-style: dashed;
+    text-align: left;
+    white-space: pre-wrap;
+    opacity: 0.78;
+  }
+
+  .md-body :global(.katex-display) {
+    margin: 1.15em 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.25em 0;
+  }
+
+  .md-body :global(.katex) {
+    font-size: 1.05em;
+  }
+
+  .md-body :global(.footnotes-sep) {
+    width: 34%;
+    margin: 2.6em 0 1.1em;
+  }
+
+  .md-body :global(.footnotes) {
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: 0.82em;
+    line-height: 1.7;
+  }
+
+  .md-body :global(.footnotes ol) {
+    margin-top: 0;
+    padding-left: 1.4em;
+  }
+
+  .md-body :global(.footnote-ref) {
+    color: var(--text-strong);
+    font-family: var(--font-ui);
+    font-size: 0.72em;
+    text-decoration: none;
+  }
+
+  .md-body :global(.footnote-backref) {
+    margin-left: 0.25em;
+    text-decoration: none;
   }
 
   .md-body :global(.md-image-badge) {

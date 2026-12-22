@@ -1,0 +1,9 @@
+launch_epoch=1797952026.641
+t_main_ms=94 t_first_webkit_ms=333
+pid=9139 ppid=1 rss_kib=106736 comm=/Users/macuser/个人创作/md编辑器创作/jianmo-editor/releases/macos-arm64/简墨.app/Contents/MacOS/jianmo
+pid=9143 ppid=1 rss_kib=39936 comm=/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU
+pid=9144 ppid=1 rss_kib=14944 comm=/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking
+pid=9145 ppid=1 rss_kib=46944 comm=/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent
+sum_rss_mib=203.7
+new_webkits= [(9143, 333), (9144, 333), (9145, 333)]
+still_running_pids= []
