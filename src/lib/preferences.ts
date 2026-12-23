@@ -1,9 +1,9 @@
 import type { Preferences, ThemeName } from './types';
 
-export const PREFERENCES_KEY = 'jianmo.preferences.v1';
-export const WORKSPACES_KEY = 'jianmo.workspaces.v1';
-export const LAST_DOCUMENT_KEY = 'jianmo.lastDocument.v1';
-const LEGACY_LAST_WORKSPACE_KEY = 'jianmo.lastWorkspace.v1';
+export const PREFERENCES_KEY = 'lorune.preferences.v1';
+export const WORKSPACES_KEY = 'lorune.workspaces.v1';
+export const LAST_DOCUMENT_KEY = 'lorune.lastDocument.v1';
+const LEGACY_LAST_WORKSPACE_KEY = 'lorune.lastWorkspace.v1';
 
 export interface LastDocumentHandle {
   root: string;

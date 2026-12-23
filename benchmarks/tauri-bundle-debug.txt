@@ -1,12 +1,12 @@
 
-> jianmo@0.1.0 tauri
+> lorune@0.1.0 tauri
 > tauri build --debug --bundles app --no-sign -- --config source.crates-io.replace-with="ustc" --config source.ustc.registry="sparse+https://mirrors.ustc.edu.cn/crates.io-index/"
 
         Warn --no-sign flag detected: Signing will be skipped.
         Info Looking up installed tauri packages to check mismatched versions...
      Running beforeBuildCommand `npm run build`
 
-> jianmo@0.1.0 build
+> lorune@0.1.0 build
 > vite build
 
 vite v8.4.4 building client environment for production...
@@ -35,17 +35,17 @@ dist/assets/babel-C7s1Jvcs.js           319.05 kB │ gzip:  80.48 kB
 dist/assets/EditorPane-Bbo70g1C.js      556.40 kB │ gzip: 192.03 kB
 dist/assets/typescript-CgNYIrui.js      890.82 kB │ gzip: 208.45 kB
 
-[plugin builtin:vite-reporter] 
+[plugin builtin:vite-reporter]
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
 ✓ built in 397ms
-   Compiling jianmo v0.1.0 (/Users/macuser/个人创作/md编辑器创作/jianmo-editor/src-tauri)
+   Compiling lorune v0.1.0 (/Users/macuser/个人创作/md编辑器创作/lorune/src-tauri)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.61s
-       Built application at: /Users/macuser/个人创作/md编辑器创作/jianmo-editor/src-tauri/target/debug/jianmo
-    Bundling 简墨.app (/Users/macuser/个人创作/md编辑器创作/jianmo-editor/src-tauri/target/debug/bundle/macos/简墨.app)
+       Built application at: /Users/macuser/个人创作/md编辑器创作/lorune/src-tauri/target/debug/lorune
+    Bundling lorune.app (/Users/macuser/个人创作/md编辑器创作/lorune/src-tauri/target/debug/bundle/macos/lorune.app)
         Warn Skipping signing due to --no-sign flag.
     Finished 1 bundle at:
-        /Users/macuser/个人创作/md编辑器创作/jianmo-editor/src-tauri/target/debug/bundle/macos/简墨.app (44.98 MiB)
+        /Users/macuser/个人创作/md编辑器创作/lorune/src-tauri/target/debug/bundle/macos/lorune.app (44.98 MiB)
 

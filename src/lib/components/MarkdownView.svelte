@@ -146,7 +146,7 @@
         block.dataset.state = 'rendering';
         block.classList.remove('md-mermaid-error');
         try {
-          const id = `jianmo-mermaid-${++diagramSequence}`;
+          const id = `lorune-mermaid-${++diagramSequence}`;
           const result = await mermaid.render(id, source);
           if (generation !== renderGeneration || !block.isConnected) return;
           block.innerHTML = result.svg;

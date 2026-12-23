@@ -9,7 +9,7 @@ const workspaceRoots = [
   path.join(projectRoot, 'examples', '资料库'),
 ];
 const outDir = path.join(projectRoot, 'design', 'screenshots');
-const baseUrl = process.env.JIANMO_URL || 'http://127.0.0.1:4173';
+const baseUrl = process.env.LORUNE_URL || 'http://127.0.0.1:4173';
 await mkdir(outDir, { recursive: true });
 
 const kindOf = (name) => {
@@ -256,10 +256,10 @@ await context.addInitScript(({ trees, treesByRoot, files, workspaceRoots, imageD
 
   try {
     // First visit only: reloads later in this script change theme/workspaces on purpose.
-    if (!localStorage.getItem('jianmo.preferences.v1')) {
-      localStorage.setItem('jianmo.preferences.v1', JSON.stringify(prefs));
-      localStorage.setItem('jianmo.workspaces.v1', JSON.stringify(workspaceRoots));
-      localStorage.setItem('jianmo.lastDocument.v1', JSON.stringify(lastDocument));
+    if (!localStorage.getItem('lorune.preferences.v1')) {
+      localStorage.setItem('lorune.preferences.v1', JSON.stringify(prefs));
+      localStorage.setItem('lorune.workspaces.v1', JSON.stringify(workspaceRoots));
+      localStorage.setItem('lorune.lastDocument.v1', JSON.stringify(lastDocument));
     }
   } catch {
     // The script is evaluated again for the actual page where storage works.
@@ -359,9 +359,9 @@ await page.keyboard.press('Escape');
 
 // Switch the stored preference to dark and reload. The UI is shown in its reading view.
 await page.evaluate(() => {
-  const stored = JSON.parse(localStorage.getItem('jianmo.preferences.v1') || '{}');
+  const stored = JSON.parse(localStorage.getItem('lorune.preferences.v1') || '{}');
   stored.theme = 'dark';
-  localStorage.setItem('jianmo.preferences.v1', JSON.stringify(stored));
+  localStorage.setItem('lorune.preferences.v1', JSON.stringify(stored));
 });
 await page.reload({ waitUntil: 'networkidle' });
 await ready();
@@ -372,9 +372,9 @@ await capture('04-reading-dark.png');
 
 // Return to the light palette for the assistant introduction.
 await page.evaluate(() => {
-  const stored = JSON.parse(localStorage.getItem('jianmo.preferences.v1') || '{}');
+  const stored = JSON.parse(localStorage.getItem('lorune.preferences.v1') || '{}');
   stored.theme = 'light';
-  localStorage.setItem('jianmo.preferences.v1', JSON.stringify(stored));
+  localStorage.setItem('lorune.preferences.v1', JSON.stringify(stored));
 });
 await page.reload({ waitUntil: 'networkidle' });
 await ready();
@@ -387,12 +387,12 @@ await capture('05-ai-assistant.png');
 
 // The empty first-run page is intentionally sparse and monochrome.
 await page.evaluate(() => {
-  localStorage.setItem('jianmo.workspaces.v1', '[]');
-  localStorage.removeItem('jianmo.lastDocument.v1');
-  const stored = JSON.parse(localStorage.getItem('jianmo.preferences.v1') || '{}');
+  localStorage.setItem('lorune.workspaces.v1', '[]');
+  localStorage.removeItem('lorune.lastDocument.v1');
+  const stored = JSON.parse(localStorage.getItem('lorune.preferences.v1') || '{}');
   stored.theme = 'light';
   stored.aiOpen = false;
-  localStorage.setItem('jianmo.preferences.v1', JSON.stringify(stored));
+  localStorage.setItem('lorune.preferences.v1', JSON.stringify(stored));
 });
 await page.reload({ waitUntil: 'networkidle' });
 await page.waitForSelector('.empty-panel', { timeout: 10000 });

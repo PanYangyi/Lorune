@@ -549,7 +549,7 @@ fn atomic_write(target: &Path, bytes: &[u8]) -> io::Result<()> {
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "文件没有父文件夹"))?;
     let mut temp = tempfile::Builder::new()
-        .prefix(".jianmo-save-")
+        .prefix(".lorune-save-")
         .tempfile_in(parent)?;
     temp.write_all(bytes)?;
     temp.as_file_mut().sync_all()?;
@@ -575,7 +575,7 @@ fn parse_supported_text(mut bytes: Vec<u8>) -> ApiResult<String> {
     if bytes.iter().take(8192).any(|byte| *byte == 0) {
         return Err(ApiError::new(
             "BINARY_FILE",
-            "这看起来是二进制文件，简墨只编辑文本文件。",
+            "这看起来是二进制文件，lorune 只编辑文本文件。",
         ));
     }
     String::from_utf8(bytes).map_err(|_| {
@@ -622,7 +622,7 @@ pub fn open_workspace(
     // A watch failure must never stop a folder from opening; manual refresh
     // and keyboard polling continue to work as a fallback.
     if let Err(error) = watchers.watch(&app, &root) {
-        eprintln!("简墨：无法监听 {}：{error}", root.display());
+        eprintln!("lorune：无法监听 {}：{error}", root.display());
     }
     Ok(tree)
 }
@@ -1713,7 +1713,7 @@ mod tests {
                 entry
                     .file_name()
                     .to_string_lossy()
-                    .starts_with(".jianmo-save-")
+                    .starts_with(".lorune-save-")
             })
             .collect();
         assert!(leftovers.is_empty());

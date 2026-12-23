@@ -51,7 +51,7 @@
     >
       <Icon name="sidebar" size={16} />
     </button>
-    <span class="brand-name" aria-label="简墨">简墨</span>
+    <span class="brand-name" aria-label="lorune">lorune</span>
   </div>
 
   <div class="tab-strip" role="tablist" aria-label="打开的文档">

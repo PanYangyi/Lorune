@@ -21,7 +21,7 @@ use tauri::State;
 use tauri::{AppHandle, Manager};
 use tokio::sync::{watch, Mutex};
 
-const KEYRING_SERVICE: &str = "com.jianmo.editor";
+const KEYRING_SERVICE: &str = "com.lorune.editor";
 const EDIT_TOOL_NAME: &str = "propose_edits";
 const MAX_MODELS: usize = 500;
 
@@ -124,7 +124,7 @@ impl AiState {
     pub fn new() -> Self {
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(15))
-            .user_agent("JianMo/0.1.0")
+            .user_agent("lorune/0.2.0")
             .build()
             .expect("failed to build HTTP client");
         Self {

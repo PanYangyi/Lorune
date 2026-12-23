@@ -174,7 +174,7 @@ fn relevant_path(root: &Path, path: &Path) -> Option<String> {
             continue;
         };
         let text = part.to_string_lossy();
-        if text == ".DS_Store" || text.starts_with(".jianmo-save-") {
+        if text == ".DS_Store" || text.starts_with(".lorune-save-") {
             return None;
         }
         if text.starts_with('.') && text != ".well-known" {
@@ -195,14 +195,14 @@ mod tests {
 
     #[test]
     fn noise_paths_are_filtered() {
-        let root = Path::new("/tmp/jianmo-watch-test");
+        let root = Path::new("/tmp/lorune-watch-test");
         assert!(relevant_path(root, &root.join("notes.md")).is_some());
         assert!(relevant_path(root, &root.join(".well-known/security.txt")).is_some());
         assert!(relevant_path(root, &root.join(".git/index")).is_none());
         assert!(relevant_path(root, &root.join("node_modules/pkg/index.js")).is_none());
-        assert!(relevant_path(root, &root.join("target/debug/jianmo")).is_none());
+        assert!(relevant_path(root, &root.join("target/debug/lorune")).is_none());
         assert!(relevant_path(root, &root.join(".DS_Store")).is_none());
-        assert!(relevant_path(root, &root.join(".jianmo-save-abc")).is_none());
+        assert!(relevant_path(root, &root.join(".lorune-save-abc")).is_none());
     }
 
     #[test]

@@ -1,12 +1,12 @@
 [package]
-name = "jianmo"
+name = "lorune"
 version = "0.2.0"
-description = "简墨 — 轻量、安静的本地 Markdown 与文本写作工具"
-authors = ["JianMo"]
+description = "lorune — 轻量、安静的本地 Markdown 与文本写作工具"
+authors = ["lorune"]
 edition = "2021"
 
 [lib]
-name = "jianmo_lib"
+name = "lorune_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

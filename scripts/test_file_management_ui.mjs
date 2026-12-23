@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
 const chromePath =
   process.env.CHROME_PATH ||
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const url = process.env.JIANMO_URL || 'http://127.0.0.1:4173';
+const url = process.env.LORUNE_URL || 'http://127.0.0.1:4173';
 
 const ROOT_A = '/mock/写作空间';
 const ROOT_B = '/mock/资料库';
@@ -310,7 +310,7 @@ await page.addInitScript(
       entry.callback({ event: 'workspace-changed', id: 1, payload: { event: 'workspace-changed' } });
     };
     localStorage.setItem(
-      'jianmo.preferences.v1',
+      'lorune.preferences.v1',
       JSON.stringify({
         theme: 'light',
         fontSize: 17,
@@ -320,9 +320,9 @@ await page.addInitScript(
         aiOpen: false,
       }),
     );
-    localStorage.setItem('jianmo.workspaces.v1', JSON.stringify([rootA, rootB]));
+    localStorage.setItem('lorune.workspaces.v1', JSON.stringify([rootA, rootB]));
     localStorage.setItem(
-      'jianmo.lastDocument.v1',
+      'lorune.lastDocument.v1',
       JSON.stringify({ root: rootA, relativePath: '开始.md' }),
     );
   },

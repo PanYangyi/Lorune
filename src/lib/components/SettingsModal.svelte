@@ -533,7 +533,7 @@
           </section>
 
           <div class="about-line">
-            <span class="about-mark">简墨</span>
+            <span class="about-mark">lorune</span>
             <span>v0.1.0 · 轻量、离线优先的本地 Markdown 编辑器</span>
           </div>
         </div>
@@ -637,12 +637,12 @@
                     id="provider-model"
                     type="text"
                     bind:value={draft.model}
-                    list="jianmo-model-options"
+                    list="lorune-model-options"
                     placeholder="模型 ID，例如 deepseek-chat"
                     autocomplete="off"
                     spellcheck="false"
                   />
-                  <datalist id="jianmo-model-options">
+                  <datalist id="lorune-model-options">
                     {#each modelOptions as model (model)}
                       <option value={model}></option>
                     {/each}

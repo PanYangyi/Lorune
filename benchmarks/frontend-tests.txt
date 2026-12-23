@@ -1,18 +1,18 @@
 
-> jianmo@0.2.0 test
+> lorune@0.2.0 test
 > vitest run
 
 
- RUN  v5.1.2 /Users/macuser/个人创作/md编辑器创作/jianmo-editor
+ RUN  v5.1.2 /Users/macuser/个人创作/md编辑器创作/lorune
 
- ✓ tests/proposal-state.test.ts (8 tests) 3ms
- ✓ tests/multi-workspace.test.ts (5 tests) 4ms
- ✓ tests/proposal-rules.test.ts (19 tests) 5ms
- ✓ tests/format.test.ts (4 tests) 74ms
- ✓ tests/markdown.test.ts (11 tests) 33ms
+ ✓ tests/multi-workspace.test.ts (5 tests) 3ms
+ ✓ tests/proposal-state.test.ts (8 tests) 4ms
+ ✓ tests/proposal-rules.test.ts (19 tests) 10ms
+ ✓ tests/format.test.ts (4 tests) 81ms
+ ✓ tests/markdown.test.ts (11 tests) 34ms
 
  Test Files  5 passed (5)
       Tests  47 passed (47)
-   Start at  23:11:00
-   Duration  200ms (tests 49%, import 34%, transform 11%, worker 6%)
+   Start at  21:58:30
+   Duration  240ms (tests 46%, import 35%, transform 12%, worker 7%)
 

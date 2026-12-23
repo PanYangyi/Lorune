@@ -1,12 +1,12 @@
 multi-folder sidebar: { groupNames: [ '示例工作区', '资料库' ], sidebarSummary: '2 个文件夹 · 10 个文件' }
-saved /Users/macuser/个人创作/md编辑器创作/jianmo-editor/design/screenshots/01-writing-light.png
+saved /Users/macuser/个人创作/md编辑器创作/lorune/design/screenshots/01-writing-light.png
 cross-folder open: 阅读笔记.md
-saved /Users/macuser/个人创作/md编辑器创作/jianmo-editor/design/screenshots/02-reading-light.png
-saved /Users/macuser/个人创作/md编辑器创作/jianmo-editor/design/screenshots/07-advanced-light.png
-saved /Users/macuser/个人创作/md编辑器创作/jianmo-editor/design/screenshots/08-mermaid-light.png
-saved /Users/macuser/个人创作/md编辑器创作/jianmo-editor/design/screenshots/06-new-file-root.png
-saved /Users/macuser/个人创作/md编辑器创作/jianmo-editor/design/screenshots/03-settings-light.png
-saved /Users/macuser/个人创作/md编辑器创作/jianmo-editor/design/screenshots/04-reading-dark.png
-saved /Users/macuser/个人创作/md编辑器创作/jianmo-editor/design/screenshots/05-ai-assistant.png
-saved /Users/macuser/个人创作/md编辑器创作/jianmo-editor/design/screenshots/00-welcome-light.png
+saved /Users/macuser/个人创作/md编辑器创作/lorune/design/screenshots/02-reading-light.png
+saved /Users/macuser/个人创作/md编辑器创作/lorune/design/screenshots/07-advanced-light.png
+saved /Users/macuser/个人创作/md编辑器创作/lorune/design/screenshots/08-mermaid-light.png
+saved /Users/macuser/个人创作/md编辑器创作/lorune/design/screenshots/06-new-file-root.png
+saved /Users/macuser/个人创作/md编辑器创作/lorune/design/screenshots/03-settings-light.png
+saved /Users/macuser/个人创作/md编辑器创作/lorune/design/screenshots/04-reading-dark.png
+saved /Users/macuser/个人创作/md编辑器创作/lorune/design/screenshots/05-ai-assistant.png
+saved /Users/macuser/个人创作/md编辑器创作/lorune/design/screenshots/00-welcome-light.png
 console errors: none

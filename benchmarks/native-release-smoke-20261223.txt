@@ -1,0 +1,13 @@
+lorune release process smoke — 2026-12-23, macOS arm64, empty workspace, cached build, n=1
+main visible: 95 ms (pid 4635)
+first new WebKit helper: 331 ms (/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU)
+5s after launch:
+  main pid=4635 ppid=1 rss=111584 KiB comm=/Users/macuser/个人创作/md编辑器创作/lorune/releases/macos-arm64/lorune.app/Contents/MacOS/lorune
+  new helper pid=4641 ppid=1 rss=38640 KiB comm=/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU
+  new helper pid=4642 ppid=1 rss=15536 KiB comm=/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking
+  new helper pid=4643 ppid=1 rss=47200 KiB comm=/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent
+  main + new WebKit helpers RSS sum = 212960 KiB = 208.0 MiB (not deduplicated; not first paint)
+  pre-existing WebKit services (not counted):
+    pid=595 rss=10416 KiB comm=/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU
+    pid=597 rss=9344 KiB comm=/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking
+after SIGTERM: main process exited

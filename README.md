@@ -1,14 +1,14 @@
-# 简墨 · JianMo
+# lorune
 
 > 一间只属于你本机的写作室。轻量、安静的本地 Markdown 与文本编辑器。
 
-![简墨 · 黑白写作视图，同时展示两个本地文件夹](design/screenshots/01-writing-light.png)
+![lorune · 黑白写作视图，同时展示两个本地文件夹](design/screenshots/01-writing-light.png)
 
-简墨打开的是你已有的一个或多个文件夹，而不是另一个“内容仓库”。Markdown、JSON、TXT（以及常见代码/配置文件）直接读写原始文件；没有账号、没有遥测、没有后台云同步。界面围绕写作、阅读和少量必要的整理展开，AI 是可选插件式面板，不配置也能完整使用编辑器。
+lorune 打开的是你已有的一个或多个文件夹，而不是另一个“内容仓库”。Markdown、JSON、TXT（以及常见代码/配置文件）直接读写原始文件；没有账号、没有遥测、没有后台云同步。界面围绕写作、阅读和少量必要的整理展开，AI 是可选插件式面板，不配置也能完整使用编辑器。
 
-这个仓库不只是技术方案，也是按方案落地的 **v0.2 可运行桌面应用**。技术选型与竞品分析见 [docs/01-技术选型与竞品分析.md](docs/01-技术选型与竞品分析.md)，产品与技术架构见 [docs/02-产品与技术架构.md](docs/02-产品与技术架构.md)，实际检查/构建/性能结果见 [docs/03-质量验证与性能报告.md](docs/03-质量验证与性能报告.md)，AI 提案边界与协议级验证见 [docs/04-AI链路验证与安全说明.md](docs/04-AI链路验证与安全说明.md)。**2026-12-20 的黑白视觉改版与多根工作区**见 [docs/05-黑白改版与多工作区.md](docs/05-黑白改版与多工作区.md)，**2026-12-22 的文件监听、文件管理与高级 Markdown** 见 [docs/06-文件系统与高级Markdown增强.md](docs/06-文件系统与高级Markdown增强.md)。
+这个仓库不只是技术方案，也是按方案落地的 **v0.2 可运行桌面应用**。技术选型与竞品分析见 [docs/01-技术选型与竞品分析.md](docs/01-技术选型与竞品分析.md)，产品与技术架构见 [docs/02-产品与技术架构.md](docs/02-产品与技术架构.md)，实际检查/构建/性能结果见 [docs/03-质量验证与性能报告.md](docs/03-质量验证与性能报告.md)，AI 提案边界与协议级验证见 [docs/04-AI链路验证与安全说明.md](docs/04-AI链路验证与安全说明.md)。**2026-12-20 的黑白视觉改版与多根工作区**见 [docs/05-黑白改版与多工作区.md](docs/05-黑白改版与多工作区.md)，**2026-12-22 的文件监听、文件管理与高级 Markdown** 见 [docs/06-文件系统与高级Markdown增强.md](docs/06-文件系统与高级Markdown增强.md)，**2026-12-23 品牌统一为 lorune** 见 [docs/07-品牌统一为lorune.md](docs/07-品牌统一为lorune.md)。
 
-源码项目位于工作目录下的 `jianmo-editor/` 文件夹，采用英文项目名；npm 与 Cargo 包名为 `jianmo`。界面与安装包中的「简墨」是产品显示名。
+源码项目位于工作目录下的 `lorune/` 文件夹；项目名、npm 与 Cargo 包名、界面与安装包中的产品显示名统一为 `lorune`。2026-12-23 已完成全项目品牌统一，应用图标也换成与黑白界面一致的黑白字标，改名清单与复验见 [docs/07-品牌统一为lorune.md](docs/07-品牌统一为lorune.md)。
 
 ## 已实现的能力
 
@@ -47,7 +47,7 @@
 
 - 不配置 API Key 时编辑器功能完全不受影响。默认只有 DeepSeek 配置占位；设置中可添加 OpenAI、Anthropic Claude、Ollama（本地模型）或自定义 OpenAI 兼容端点。
 - API Key 存进操作系统钥匙串（macOS Keychain / Windows Credential Manager / Linux Secret Service），不写进 localStorage 或项目文件；界面只显示“已配置”，不会回读明文。
-- Rust 后端直接向用户配置的服务端点发起流式请求（OpenAI/Anthropic 两种协议），不经过简墨的中转服务器。请求内容由当前文档、选区上下文和对话组成，仅在用户点击发送时发出。
+- Rust 后端直接向用户配置的服务端点发起流式请求（OpenAI/Anthropic 两种协议），不经过 lorune 的中转服务器。请求内容由当前文档、选区上下文和对话组成，仅在用户点击发送时发出。
 - “改稿”模式中模型只能提出 `propose_edits` 工具调用：每条修改先在本地转成 diff，经用户点击应用后才写入编辑缓冲区，而且可以作为一次撤销回退；“问答”模式不提供写工具。
 - 聊天记录按文档存到应用数据目录，可清除；不会写入工作区。密钥、对话和文档上下文的具体范围见架构文档。
 
@@ -70,15 +70,15 @@
 | 存储 | 原始文件 + OS 钥匙串 + 少量 localStorage | 无数据库、无专有格式；草稿即文件 |
 | AI 接入 | Rust `reqwest` + SSE/流式解析 + 工具调用 | 密钥留在后端；模型只能提议修改，用户是最后批准者 |
 
-前端最小首屏 JS（不含操作系统 WebView）构建为 **45.26 KiB gzip**，入口 CSS 为 **8.11 KiB gzip**；CodeMirror、markdown-it、KaTeX/Mermaid、Prettier 等大依赖按需加载。阅读器懒加载 chunk 因 KaTeX/脚注/Mermaid 集成增加到 231.86 KiB gzip（Mermaid 本体进一步拆分为按图类型加载）。完整数据、静态产物体积和测试记录见 [docs/03-质量验证与性能报告.md](docs/03-质量验证与性能报告.md)。
+前端最小首屏 JS（不含操作系统 WebView）构建为 **45.27 KiB gzip**，入口 CSS 为 **8.11 KiB gzip**；CodeMirror、markdown-it、KaTeX/Mermaid、Prettier 等大依赖按需加载。阅读器懒加载 chunk 因 KaTeX/脚注/Mermaid 集成增加到 231.85 KiB gzip（Mermaid 本体进一步拆分为按图类型加载）。完整数据、静态产物体积和测试记录见 [docs/03-质量验证与性能报告.md](docs/03-质量验证与性能报告.md)。
 
 ## v0.2 验证结果与构建产物
 
-- 自动化检查（2026-12-22 复验）：`svelte-check` 0 errors / 0 warnings；Vitest **5 个文件、47 项通过**（含 11 项 Markdown 渲染、5 项多工作区/类型路径、19 项 AI 提案规则、8 项审批状态测试）；Rust `cargo test` **29 项通过**（AI 12 + workspace 15 + watcher 2）；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过。`scripts/test_file_management_ui.mjs` 文件管理 E2E 通过（7 条检查，0 个页面错误）。
-- macOS arm64 release 构建（2026-12-22，v0.2.0）：`.app` **17.26 MiB**；[`releases/简墨-0.2.0-macos-arm64.zip`](releases/简墨-0.2.0-macos-arm64.zip) 为 **7.35 MiB**，校验和见 [`releases/SHA256SUMS`](releases/SHA256SUMS)。另有未压缩的 [`releases/macos-arm64/简墨.app`](releases/macos-arm64/简墨.app)。体积增加来自 KaTeX、脚注与 Mermaid 等高级渲染懒加载资源。
+- 自动化检查（2026-12-23 品牌统一后复验）：`svelte-check` 0 errors / 0 warnings；Vitest **5 个文件、47 项通过**（含 11 项 Markdown 渲染、5 项多工作区/类型路径、19 项 AI 提案规则、8 项审批状态测试）；Rust `cargo test` **29 项通过**（AI 12 + workspace 15 + watcher 2）；`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过。`scripts/test_file_management_ui.mjs` 文件管理 E2E 通过（7 条检查，0 个页面错误）。
+- macOS arm64 release 构建（2026-12-23 品牌统一后重打包，v0.2.0）：`.app` 约 **17.05 MiB**；[`releases/lorune-0.2.0-macos-arm64.zip`](releases/lorune-0.2.0-macos-arm64.zip) 为 **7.10 MiB**（7,449,239 字节），校验和见 [`releases/SHA256SUMS`](releases/SHA256SUMS)。另有未压缩的 [`releases/macos-arm64/lorune.app`](releases/macos-arm64/lorune.app)。体积主要来自 KaTeX、脚注与 Mermaid 等高级渲染懒加载资源。
 - 本机构建未签名、未公证，只针对 macOS arm64；没有 Windows/Linux 安装包，也没有真实 AI Key 联调。AI 的 SSE、请求头和工具调用解析已用本机回环 HTTP 测试验证，但没有向真实云端服务发过请求。
 - 原生窗口的完整交互尚未自动化验证：当前九张截图是浏览器中模拟 Tauri 命令层生成的界面 QA（包含同时展示两个文件夹、从第二文件夹打开文件、新建文件位置选择、高级排版与 Mermaid）。文件管理另用 Playwright 模拟命令层做自动点击 E2E。新 release 只做了“能启动、无崩溃、进程可见”的 smoke。
-- 2026-12-22 v0.2.0 release 的空载 5 s 单次采样中，主进程 + 三个 WebKit 辅助进程的 RSS 合计约 **203.7 MiB**（主进程 94 ms 可见，首个 WebKit helper 333 ms 可见）；此前三次为 237.7 / 250.4 / 205.8 MiB（相加未去重，不是物理内存精确值，也不是首帧时间）。因此“小安装体积”成立，但不能把它宣传为 100 MiB 以内的超轻量内存占用；完整口径、启动时点和限制见验证报告、[改版说明](docs/05-黑白改版与多工作区.md) 与 [本轮说明](docs/06-文件系统与高级Markdown增强.md)。
+- 2026-12-23 品牌统一后的 v0.2.0 release 空载 5 s 单次采样中，主进程 + 三个新 WebKit 辅助进程的 RSS 合计约 **208.0 MiB**（主进程 95 ms 可见，首个 WebKit helper 331 ms 可见）；此前四次为 237.7 / 250.4 / 205.8 / 203.7 MiB（相加未去重，不是物理内存精确值，也不是首帧时间）。因此“小安装体积”成立，但不能把它宣传为 100 MiB 以内的超轻量内存占用；完整口径、启动时点和限制见 [验证报告](docs/03-质量验证与性能报告.md)、[品牌统一说明](docs/07-品牌统一为lorune.md) 与 [上一轮说明](docs/06-文件系统与高级Markdown增强.md)。
 
 ## 运行与构建
 
@@ -103,7 +103,7 @@ npm test                    # 前端单元测试（Vitest）
 ## 目录结构
 
 ```text
-jianmo-editor/
+lorune/
 ├── src/                         # Svelte 前端
 │   ├── App.svelte               # 窗口装配、懒加载、启动与键盘指令
 │   ├── app.css                  # 设计 token、基础样式
@@ -127,7 +127,7 @@ jianmo-editor/
 ├── tests/                       # 前端单测
 ├── examples/                     # 两个可同时打开的演示文件夹（共 10 个文件）
 ├── design/
-│   ├── jianmo-icon-1024.png     # 应用图标原稿
+│   ├── lorune-icon-1024.png     # 应用图标原稿
 │   └── screenshots/             # 9 张界面 QA 截图（浏览器模拟 Tauri）
 ├── docs/                        # 选型、架构、验证报告、黑白与多工作区说明
 ├── scripts/                     # 图标生成、UI 截图脚本
@@ -139,7 +139,7 @@ jianmo-editor/
 
 - 不是云笔记：没有账号、同步、协作、发布服务。
 - 不是知识管理平台：没有双向链接图谱、块引用、插件市场、内置 Git 客户端。
-- 导入的 Markdown 不会被锁进数据库；删掉简墨，文件仍然可以被任何文本编辑器读取。
+- 导入的 Markdown 不会被锁进数据库；删掉 lorune，文件仍然可以被任何文本编辑器读取。
 - 非目标功能不会偷塞进首屏：AI 面板与 Mermaid 图表仍按需加载；PDF、Git、插件系统暂不在主线中。
 - AI 不会绕过用户直接改文件：任何工具修改都必须先显示 diff 并由用户确认。
 - 暂不渲染原始 HTML/远程图片，这是降低攻击面与隐私泄露的主动取舍，不是渲染能力缺失。
@@ -165,6 +165,7 @@ jianmo-editor/
 - [AI 链路验证与安全说明](docs/04-AI链路验证与安全说明.md) — 模型工具提案的校验/过期规则、27 项前端 AI 测试、Rust 回环 HTTP 协议测试、未验证范围与真实 Key 验收步骤
 - [黑白改版与多工作区](docs/05-黑白改版与多工作区.md) — Typora 式黑白视觉取舍、多根工作区模型与 IPC、迁移；2026-12-20 的历史快照（当时 42/22 项测试、7 张截图），最新数据见 03 与 06
 - [文件系统与高级 Markdown 增强](docs/06-文件系统与高级Markdown增强.md) — 系统文件监听、完整文件管理、本地图片预览、KaTeX/脚注/Mermaid、v0.2.0 复验结果
+- [品牌统一为 lorune](docs/07-品牌统一为lorune.md) — 2026-12-23 全项目改名范围、黑白字标、发布包与复验记录
 
 ## 许可
 

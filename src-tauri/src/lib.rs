@@ -59,5 +59,5 @@ pub fn run() {
             ai::ai_clear_chat_history,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running 简墨");
+        .expect("error while running lorune");
 }

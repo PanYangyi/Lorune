@@ -1,5 +1,5 @@
 {
-  "app": "简墨",
+  "app": "lorune",
   "version": "0.1.0",
   "shortcuts": [
     { "action": "保存", "mac": "⌘S", "windows": "Ctrl+S" },

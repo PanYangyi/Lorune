@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { DocTab } from '../types';
   import { app } from '../state/app.svelte';
-  import JianmoEditor from '../editor/JianmoEditor.svelte';
+  import LoruneEditor from '../editor/LoruneEditor.svelte';
 
   interface Props {
     doc: DocTab;
@@ -11,7 +11,7 @@
 </script>
 
 <div class="editor-pane" class:code={doc.kind !== 'markdown'} class:json={doc.kind === 'json'}>
-  <JianmoEditor {doc} onchange={(content) => app.updateDocContent(doc.id, content)} />
+  <LoruneEditor {doc} onchange={(content) => app.updateDocContent(doc.id, content)} />
 </div>
 
 <style>

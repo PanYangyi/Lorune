@@ -83,8 +83,8 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
 ];
 
-const PROVIDERS_KEY = 'jianmo.ai.providers.v1';
-const ACTIVE_PROVIDER_KEY = 'jianmo.ai.active.v1';
+const PROVIDERS_KEY = 'lorune.ai.providers.v1';
+const ACTIVE_PROVIDER_KEY = 'lorune.ai.active.v1';
 
 function storage(): Storage | null {
   try {

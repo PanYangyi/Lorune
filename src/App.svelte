@@ -366,7 +366,7 @@
   $effect(() => {
     applyAppearance(app.preferences, systemDark);
     const doc = app.activeDoc;
-    document.title = doc ? `${doc.dirty ? '• ' : ''}${doc.name} — 简墨` : '简墨';
+    document.title = doc ? `${doc.dirty ? '• ' : ''}${doc.name} — lorune` : 'lorune';
   });
 
   $effect(() => {
@@ -491,7 +491,7 @@
   {#if !booted}
     <div class="boot-screen" data-tauri-drag-region role="status" aria-live="polite">
       <div class="boot-inner" data-tauri-drag-region>
-        <div class="boot-mark" data-tauri-drag-region>简墨</div>
+        <div class="boot-mark" data-tauri-drag-region>lorune</div>
         <p class="boot-status"><span class="spinner" aria-hidden="true"></span> 正在载入工作区…</p>
       </div>
     </div>

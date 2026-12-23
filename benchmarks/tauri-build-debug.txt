@@ -1,11 +1,11 @@
 
-> jianmo@0.1.0 tauri
+> lorune@0.1.0 tauri
 > tauri build --debug --no-bundle -- --config source.crates-io.replace-with="ustc" --config source.ustc.registry="sparse+https://mirrors.ustc.edu.cn/crates.io-index/"
 
         Info Looking up installed tauri packages to check mismatched versions...
      Running beforeBuildCommand `npm run build`
 
-> jianmo@0.1.0 build
+> lorune@0.1.0 build
 > vite build
 
 vite v8.4.4 building client environment for production...
@@ -34,7 +34,7 @@ dist/assets/babel-C7s1Jvcs.js           319.05 kB │ gzip:  80.48 kB
 dist/assets/EditorPane-Bbo70g1C.js      556.40 kB │ gzip: 192.03 kB
 dist/assets/typescript-CgNYIrui.js      890.82 kB │ gzip: 208.45 kB
 
-[plugin builtin:vite-reporter] 
+[plugin builtin:vite-reporter]
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
@@ -52,7 +52,7 @@ dist/assets/typescript-CgNYIrui.js      890.82 kB │ gzip: 208.45 kB
    Compiling tauri-plugin-fs v2.8.0
    Compiling tauri-plugin-opener v2.7.3
    Compiling tauri-plugin-dialog v2.9.0
-   Compiling jianmo v0.1.0 (/Users/macuser/个人创作/md编辑器创作/jianmo-editor/src-tauri)
+   Compiling lorune v0.1.0 (/Users/macuser/个人创作/md编辑器创作/lorune/src-tauri)
    Compiling dispatch2 v0.3.1
    Compiling rustls v0.23.49
    Compiling rustls-webpki v0.103.17
@@ -70,4 +70,4 @@ dist/assets/typescript-CgNYIrui.js      890.82 kB │ gzip: 208.45 kB
    Compiling tauri-runtime v2.13.1
    Compiling tauri-runtime-wry v2.14.0
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.60s
-       Built application at: /Users/macuser/个人创作/md编辑器创作/jianmo-editor/src-tauri/target/debug/jianmo
+       Built application at: /Users/macuser/个人创作/md编辑器创作/lorune/src-tauri/target/debug/lorune

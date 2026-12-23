@@ -347,7 +347,7 @@
               <span class="message-avatar"><Icon name="sparkles" size={14} /></span>
               <div class="assistant-body">
                 <div class="message-meta">
-                  <span class="assistant-name">简墨</span>
+                  <span class="assistant-name">lorune</span>
                   {#if message.usageNote}<span class="usage-note">{message.usageNote}</span>{/if}
                 </div>
                 {#if message.reasoning}
@@ -385,7 +385,7 @@
             <span class="message-avatar"><Icon name="sparkles" size={14} /></span>
             <div class="assistant-body">
               <div class="message-meta">
-                <span class="assistant-name">简墨</span>
+                <span class="assistant-name">lorune</span>
                 <span class="stream-status"><span class="stream-dot"></span>{streamLabel}</span>
               </div>
               {#if thisStream.reasoning}

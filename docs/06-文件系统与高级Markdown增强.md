@@ -1,6 +1,6 @@
 # 06 · 文件监听、完整文件管理与高级 Markdown
 
-> 更新日期：2026-12-22。对应版本：简墨 **v0.2.0**（在 v0.1 / 12-20 黑白多工作区改版之上）。
+> 更新日期：2026-12-22（功能）；2026-12-23 品牌统一后复验。对应版本：lorune **v0.2.0**（在 v0.1 / 12-20 黑白多工作区改版之上）。品牌统一的范围与最新发布物见 [07-品牌统一为lorune.md](07-品牌统一为lorune.md) 和 [03-质量验证与性能报告.md](03-质量验证与性能报告.md)。
 >
 > 本轮范围：系统文件监听、完整文件管理（新建文件夹 / 重命名 / 跨工作区移动 / 移入废纸篓）、阅读视图本地图片预览、脚注 / 数学公式 / Mermaid 等高级 Markdown。视觉和 AI 的边界保持不变。
 
@@ -17,7 +17,7 @@
 | 位置 | 行为 |
 | --- | --- |
 | `src-tauri/src/watcher.rs` (`WatchState`, `spawn_watch`) | 每个已打开根持有一个 `notify::RecommendedWatcher` 与去抖线程。监听是递归的，`open_workspace` 成功构造树后挂接；`remove_workspace` 解除监听并 join 线程。 |
-| 去抖与过滤 | 读取/访问类事件不触发刷新；220 ms 时间窗内的事件合并去重；忽略隐藏目录与 `.DS_Store`、`node_modules`、`target`、`__pycache__`、原子保存临时文件 `.jianmo-save-*`，保留 `.well-known`。 |
+| 去抖与过滤 | 读取/访问类事件不触发刷新；220 ms 时间窗内的事件合并去重；忽略隐藏目录与 `.DS_Store`、`node_modules`、`target`、`__pycache__`、原子保存临时文件 `.lorune-save-*`，保留 `.well-known`。 |
 | 事件 | `workspace-changed` 载荷 `{ root, paths }`（camelCase）。事件只表示“有需要重读的路径”，真实改动仍经路径围栏和 `read_text_file` / `get_file_snapshot` 重新检查。 |
 | 前端 | `api.listenWorkspaceChanges(callback)` 使用 Tauri `event.listen`；`App.svelte` 在 `onMount` 订阅、卸载时取消；`AppState.scheduleRefresh()` 用 90 ms 合并短时间内的连续事件，然后刷新根树并对**当前活跃文档**执行 `checkExternalActive()`。 |
 | 兜底 | 窗口重新获得焦点时检查活跃文档，每 15 秒轻量轮询作为后备。文档干净时自动载入外部新内容；有本地修改时进入冲突流程，不覆盖磁盘。 |
@@ -63,9 +63,9 @@ Rust 命令（`workspace.rs`，在 `lib.rs` 注册）：
 
 ### 5.1 体积代价与取舍
 
-`MarkdownView` 懒加载 chunk 从 80.63 KiB gzip 增至 **231.86 KiB gzip**（KaTeX/脚注/Mermaid 集成）。Mermaid 本体被拆成很多按图表类型加载的小 chunk，只在文档确实含 mermaid 图时拉取。入口 JS 从 40.76 KiB 变为 **45.26 KiB gzip**，入口 CSS 从 7.56 KiB 变为 **8.11 KiB gzip**；CodeMirror 编辑器 chunk 仍为 183.68 KiB。纯文本/JSON/不使用数学和 Mermaid 的 Markdown 文档不会加载 Mermaid 主包。
+`MarkdownView` 懒加载 chunk 从 80.63 KiB gzip 增至 **231.85 KiB gzip**（KaTeX/脚注/Mermaid 集成）。Mermaid 本体被拆成很多按图表类型加载的小 chunk，只在文档确实含 mermaid 图时拉取。入口 JS 从 40.76 KiB 变为 **45.27 KiB gzip**，入口 CSS 从 7.56 KiB 变为 **8.11 KiB gzip**；CodeMirror 编辑器 chunk 仍为 183.68 KiB。纯文本/JSON/不使用数学和 Mermaid 的 Markdown 文档不会加载 Mermaid 主包。
 
-## 6. 自动化验证（2026-12-22）
+## 6. 自动化验证（2026-12-22 功能验证；2026-12-23 品牌统一后复验）
 
 | 检查 | 结果 |
 | --- | --- |
@@ -76,8 +76,8 @@ Rust 命令（`workspace.rs`，在 `lib.rs` 注册）：
 | `npm run build` | 通过；本机两次运行约 0.65–1.03 s（不含 Rust 构建），仍有 Mermaid/渲染/编辑器等懒加载 chunk >500 kB 的 Vite 警告 |
 | 文件管理 UI E2E | `scripts/test_file_management_ui.mjs` 通过：两侧栏同时展示；模拟 `workspace-changed` 事件刷新并打开外部新增文件；在第二根新建 Markdown；在第一根新建文件夹；重命名保持打开标签与正文；跨工作区移入子文件夹；移入废纸篓后关闭标签并刷新树；0 页面错误 |
 | 界面截图 QA | 9 个场景（新增 `07-advanced-light.png`、`08-mermaid-light.png`），两份示例根共 10 个文件，控制台 0 error |
-| 原生 release smoke（v0.2.0，单次、空载、已缓存） | 主进程 94 ms 可见，首个 WebKit 辅助进程 333 ms 可见；5 s 后主进程 106,736 + GPU 39,936 + Networking 14,944 + WebContent 46,944 KiB，合计 **203.7 MiB**（未去重，不是首帧时间）；启动后应用已退出 |
-| release 产物（未签名、未公证） | `.app` 17.26 MiB；zip `releases/简墨-0.2.0-macos-arm64.zip` 7,704,385 字节（7.35 MiB）；校验和见 `releases/SHA256SUMS` |
+| 原生 release smoke（v0.2.0 品牌统一版，单次、空载、已缓存） | 主进程 95 ms 可见，首个 WebKit 辅助进程 331 ms 可见；5 s 后主进程 111,584 + GPU 38,640 + Networking 15,536 + WebContent 47,200 KiB，合计 **208.0 MiB**（未去重，不是首帧时间）；此前 12-22 采样为 203.7 MiB；启动后应用已退出 |
+| release 产物（未签名、未公证） | `.app` 17.05 MiB；zip `releases/lorune-0.2.0-macos-arm64.zip` 7,449,239 字节（7.10 MiB）；校验和见 `releases/SHA256SUMS` |
 
 新增 Rust 测试：
 

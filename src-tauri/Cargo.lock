@@ -1796,28 +1796,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "jianmo"
-version = "0.2.0"
-dependencies = [
- "base64 0.23.1",
- "eventsource-stream",
- "futures-util",
- "keyring",
- "notify",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tempfile",
- "tokio",
- "trash",
-]
-
-[[package]]
 name = "jiff"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2061,6 +2039,28 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "lorune"
+version = "0.2.0"
+dependencies = [
+ "base64 0.23.1",
+ "eventsource-stream",
+ "futures-util",
+ "keyring",
+ "notify",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tempfile",
+ "tokio",
+ "trash",
+]
 
 [[package]]
 name = "lru-slab"

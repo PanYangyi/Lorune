@@ -36,7 +36,7 @@
         <p class="eyebrow">本地工作区</p>
         <h1 id="welcome-title">开始写作</h1>
         <p class="lead">
-          打开本地文件夹，简墨会直接读写其中的 Markdown、JSON 和 TXT 文件。<br />
+          打开本地文件夹，lorune 会直接读写其中的 Markdown、JSON 和 TXT 文件。<br />
           没有账号，没有云端，文件始终留在你的电脑里。
         </p>
 

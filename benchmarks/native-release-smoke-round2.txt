@@ -1,7 +1,7 @@
 launch_epoch=1797689219.264
 t_main_ms=91
 t_first_webkit_ms=365
-pid=19686 ppid=1 rss_kib=120736 comm=/Users/macuser/个人创作/md编辑器创作/jianmo-editor/releases/macos-arm64/简墨.app/Contents/MacOS/jianmo
+pid=19686 ppid=1 rss_kib=120736 comm=/Users/macuser/个人创作/md编辑器创作/lorune/releases/macos-arm64/lorune.app/Contents/MacOS/lorune
 pid=19691 ppid=1 rss_kib=68384 comm=/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU
 pid=19692 ppid=1 rss_kib=15600 comm=/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking
 pid=19693 ppid=1 rss_kib=51712 comm=/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent

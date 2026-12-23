@@ -1,9 +1,9 @@
 {
-  "name": "jianmo",
+  "name": "lorune",
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "简墨 — 轻量、本地的 Markdown 与纯文本编辑器",
+  "description": "lorune — 轻量、本地的 Markdown 与纯文本编辑器",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
