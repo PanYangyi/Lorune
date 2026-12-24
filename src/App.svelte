@@ -10,11 +10,13 @@
   import Toasts from './lib/components/Toasts.svelte';
   import Icon from './lib/components/Icon.svelte';
   import BrandMark from './lib/components/BrandMark.svelte';
+  import PanelResizer from './lib/components/PanelResizer.svelte';
   import { errorMessage, isTauriRuntime, listenWorkspaceChanges } from './lib/api';
   import { editorRegistry } from './lib/editor/registry';
   import { formatActiveDocument, openSafeExternalLink } from './lib/actions';
   import {
     applyAppearance,
+    fitPanelWidths,
     forgetLastDocument,
     readLastDocument,
     readWorkspacePaths,
@@ -46,6 +48,7 @@
 
   let systemDark = $state(systemPrefersDark());
   let booted = $state(readWorkspacePaths().length === 0);
+  let viewportWidth = $state(0);
   let closeInProgress = false;
 
   const activeDoc = $derived(app.activeDoc);
@@ -291,6 +294,12 @@
     };
     media.addEventListener?.('change', onMediaChange);
 
+    const onViewportResize = (): void => {
+      viewportWidth = window.innerWidth;
+    };
+    viewportWidth = window.innerWidth;
+    window.addEventListener('resize', onViewportResize);
+
     window.addEventListener('keydown', onGlobalKeyDown, true);
 
     if (!booted) void restoreSession();
@@ -347,6 +356,7 @@
 
     return () => {
       media.removeEventListener?.('change', onMediaChange);
+      window.removeEventListener('resize', onViewportResize);
       window.removeEventListener('keydown', onGlobalKeyDown, true);
       window.removeEventListener('focus', onWindowFocus);
       window.clearInterval(pollTimer);
@@ -371,6 +381,23 @@
   });
 
   $effect(() => {
+    if (viewportWidth <= 0) return;
+    const next = fitPanelWidths(
+      app.preferences.sidebarWidth,
+      app.preferences.aiWidth,
+      viewportWidth,
+      app.preferences.sidebarOpen && !app.focusMode,
+      app.preferences.aiOpen && Boolean(activeDoc) && !app.focusMode,
+    );
+    if (
+      next.sidebarWidth !== app.preferences.sidebarWidth ||
+      next.aiWidth !== app.preferences.aiWidth
+    ) {
+      app.updatePreferences(next);
+    }
+  });
+
+  $effect(() => {
     const doc = app.activeDoc;
     if (!booted || app.workspaces.length === 0) return;
     if (doc) rememberLastDocument({ root: doc.root, relativePath: doc.relativePath });
@@ -382,6 +409,8 @@
     // Ask CodeMirror to re-measure once Svelte has settled the new layout.
     void app.preferences.sidebarOpen;
     void app.preferences.aiOpen;
+    void app.preferences.sidebarWidth;
+    void app.preferences.aiWidth;
     void app.focusMode;
     void app.viewMode;
     void app.activeId;
@@ -411,6 +440,7 @@
   <div class="app-body">
     {#if !app.focusMode && app.preferences.sidebarOpen}
       <Sidebar />
+      <PanelResizer side="sidebar" />
     {/if}
 
     <div class="main-column">
@@ -490,6 +520,7 @@
               {/if}
             </aside>
           {/if}
+          <PanelResizer side="assistant" />
         {/if}
       </div>
     </div>
@@ -539,6 +570,7 @@
   }
 
   .app-body {
+    position: relative;
     display: flex;
     flex: 1;
     min-width: 0;

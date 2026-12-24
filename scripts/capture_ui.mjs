@@ -293,6 +293,7 @@ await context.addInitScript(({ trees, treesByRoot, files, workspaceRoots, imageD
   lastDocument: { root: firstRoot, relativePath: relativeInitial },
   prefs: {
     theme: 'system', fontSize: 16, measure: 'comfortable', autoSave: true, sidebarOpen: true, aiOpen: false,
+    sidebarWidth: 252, aiWidth: 360,
   },
 });
 
@@ -360,6 +361,31 @@ await page.waitForFunction(() => document.querySelectorAll('.cm-foldGutter .cm-g
 await page.waitForTimeout(500);
 await capture('12-code-light.png');
 
+// Python files get the same multi-colour token palette (keywords, strings,
+// definitions, builtins, numbers, comments), not just the TypeScript grammar.
+await page.locator('.tree-row').filter({ hasText: '示例脚本.py' }).click();
+await page.waitForFunction(() => document.querySelector('.tab.active .tab-name')?.textContent?.includes('示例脚本.py'));
+await page.waitForSelector('.cm-editor .cm-content:visible');
+await page.waitForFunction(
+  () =>
+    [...document.querySelectorAll('.cm-editor')].some(
+      (editor) =>
+        editor.getBoundingClientRect().width > 0 &&
+        editor.getBoundingClientRect().height > 0 &&
+        editor.querySelectorAll('.cm-foldGutter .cm-gutterElement').length > 0,
+    ),
+  { timeout: 15000 },
+);
+await page.waitForTimeout(500);
+const pythonTokenColors = await page
+  .locator('.cm-content .cm-line span')
+  .evaluateAll((elements) => [...new Set(elements.map((element) => getComputedStyle(element).color))]);
+console.log('python token colours:', pythonTokenColors);
+if (new Set(pythonTokenColors).size < 4) {
+  throw new Error(`Python syntax colours are not distinct enough: ${JSON.stringify(pythonTokenColors)}`);
+}
+await capture('13-python-light.png');
+
 // Opening a file from the second folder must work without switching folders.
 await page.locator('.tree-row').filter({ hasText: '阅读笔记.md' }).click();
 await page.waitForFunction(() => document.querySelector('.tab.active .tab-name')?.textContent?.includes('阅读笔记.md'));
@@ -419,6 +445,24 @@ await page.locator('.view-switch button').nth(0).click();
 await page.waitForSelector('.cm-editor .cm-content');
 await page.waitForTimeout(400);
 await capture('11-editing-dark.png');
+await page.locator('.tree-row').filter({ hasText: '示例脚本.py' }).click();
+await page.waitForFunction(() => document.querySelector('.tab.active .tab-name')?.textContent?.includes('示例脚本.py'));
+await page.waitForSelector('.cm-editor .cm-content:visible');
+await page.waitForFunction(
+  () =>
+    [...document.querySelectorAll('.cm-editor')].some(
+      (editor) =>
+        editor.getBoundingClientRect().width > 0 &&
+        editor.getBoundingClientRect().height > 0 &&
+        editor.querySelectorAll('.cm-foldGutter .cm-gutterElement').length > 0,
+    ),
+  { timeout: 15000 },
+);
+await page.waitForTimeout(400);
+await capture('15-python-dark.png');
+await page.locator('.tree-row').filter({ hasText: '欢迎回来.md' }).click();
+await page.waitForFunction(() => document.querySelector('.tab.active .tab-name')?.textContent?.includes('欢迎回来.md'));
+await page.waitForSelector('.md-body');
 await page.locator('.view-switch button').nth(1).click();
 await page.waitForSelector('.md-body');
 await page.waitForTimeout(500);
@@ -467,6 +511,74 @@ await capture('10-focus-light.png');
 await page.locator('.focus-exit').click();
 await page.waitForSelector('.topbar');
 console.log('sidebar collapse / focus mode:', 'ok');
+
+// Side panels resize by drag, persist in preferences and reset with the keyboard.
+await page.locator('button[aria-label="切换 AI 助手"]').click();
+await page.waitForSelector('.ai-panel');
+if ((await page.locator('.view-switch button').count()) === 2) {
+  await page.locator('.view-switch button').nth(1).click();
+  await page.waitForSelector('.md-body');
+}
+await page.waitForTimeout(300);
+const widthOf = async (locator) => Math.round((await locator.boundingBox()).width);
+const sidebarLocator = page.locator('aside.sidebar');
+const assistantLocator = page.locator('.ai-panel');
+const sidebarStart = await widthOf(sidebarLocator);
+const sidebarHandle = page.locator('.panel-resizer.sidebar');
+const sidebarHandleBox = await sidebarHandle.boundingBox();
+await page.mouse.move(sidebarHandleBox.x + sidebarHandleBox.width / 2, sidebarHandleBox.y + 300);
+await page.mouse.down();
+await page.mouse.move(sidebarHandleBox.x + sidebarHandleBox.width / 2 + 90, sidebarHandleBox.y + 300, { steps: 8 });
+await page.mouse.up();
+await page.waitForTimeout(250);
+const sidebarWide = await widthOf(sidebarLocator);
+if (sidebarWide !== sidebarStart + 90) throw new Error(`sidebar drag expected ${sidebarStart + 90}, got ${sidebarWide}`);
+
+const assistantStart = await widthOf(assistantLocator);
+const assistantHandle = page.locator('.panel-resizer.assistant');
+const assistantHandleBox = await assistantHandle.boundingBox();
+await page.mouse.move(assistantHandleBox.x + assistantHandleBox.width / 2, assistantHandleBox.y + 300);
+await page.mouse.down();
+await page.mouse.move(assistantHandleBox.x + assistantHandleBox.width / 2 - 60, assistantHandleBox.y + 300, { steps: 8 });
+await page.mouse.up();
+await page.waitForTimeout(250);
+const assistantWide = await widthOf(assistantLocator);
+if (assistantWide !== assistantStart + 60) throw new Error(`assistant drag expected ${assistantStart + 60}, got ${assistantWide}`);
+const storedWidths = await page.evaluate(() => {
+  const preferences = JSON.parse(localStorage.getItem('lorune.preferences.v1') || '{}');
+  return { sidebarWidth: preferences.sidebarWidth, aiWidth: preferences.aiWidth };
+});
+console.log('panel drag:', { sidebarStart, sidebarWide, assistantStart, assistantWide, storedWidths });
+if (storedWidths.sidebarWidth !== sidebarWide || storedWidths.aiWidth !== assistantWide) {
+  throw new Error(`panel widths were not persisted: ${JSON.stringify(storedWidths)}`);
+}
+await page.waitForTimeout(250);
+await capture('14-resized-panels.png');
+
+await page.reload({ waitUntil: 'networkidle' });
+await ready();
+await page.waitForSelector('.ai-panel');
+await page.waitForTimeout(400);
+if ((await widthOf(page.locator('aside.sidebar'))) !== sidebarWide) throw new Error('sidebar width did not survive reload');
+if ((await widthOf(page.locator('.ai-panel'))) !== assistantWide) throw new Error('assistant width did not survive reload');
+
+const resizerKeyboard = page.locator('.panel-resizer.sidebar');
+await resizerKeyboard.focus();
+await page.keyboard.press('ArrowRight');
+await page.waitForTimeout(120);
+if ((await widthOf(page.locator('aside.sidebar'))) !== sidebarWide + 16) throw new Error('ArrowRight should widen the sidebar by 16px');
+await page.keyboard.press('Shift+ArrowRight');
+await page.waitForTimeout(120);
+if ((await widthOf(page.locator('aside.sidebar'))) !== sidebarWide + 64) throw new Error('Shift+ArrowRight should widen the sidebar by 48px');
+await page.keyboard.press('Home');
+await page.waitForTimeout(150);
+if ((await widthOf(page.locator('aside.sidebar'))) !== 252) throw new Error('Home should reset the sidebar to 252px');
+await page.locator('.panel-resizer.assistant').dblclick();
+await page.waitForTimeout(150);
+if ((await widthOf(page.locator('.ai-panel'))) !== 360) throw new Error('double-click should reset the assistant to 360px');
+console.log('panel resize persistence / keyboard / reset:', 'ok');
+await page.locator('button[aria-label="切换 AI 助手"]').click();
+await page.waitForTimeout(200);
 
 // The empty first-run page is intentionally sparse and monochrome.
 await page.evaluate(() => {

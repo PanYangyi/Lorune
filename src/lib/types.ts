@@ -71,6 +71,8 @@ export interface Preferences {
   autoSave: boolean;
   sidebarOpen: boolean;
   aiOpen: boolean;
+  sidebarWidth: number;
+  aiWidth: number;
 }
 
 export interface ConflictState {

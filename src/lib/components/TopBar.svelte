@@ -236,12 +236,12 @@
 
   .tab-strip {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     align-self: stretch;
     flex: 1;
     min-width: 0;
-    gap: 1px;
-    padding-top: 9px;
+    gap: 6px;
+    padding: 0 4px 0 2px;
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
@@ -255,34 +255,32 @@
     display: flex;
     align-items: center;
     flex: 0 1 172px;
-    min-width: 66px;
+    min-width: 78px;
     max-width: 212px;
-    height: 32px;
-    border-radius: 4px 4px 0 0;
+    height: 31px;
+    border-radius: 999px;
+    background: var(--surface-hover);
     color: var(--text-muted);
+    font-weight: 500;
     transition:
       color 0.12s ease,
       background-color 0.12s ease;
   }
 
   .tab:hover {
-    background: var(--surface-hover);
-    color: var(--text);
-  }
-
-  .tab.active {
-    position: relative;
+    background: var(--border);
     color: var(--text-strong);
   }
 
-  .tab.active::after {
-    content: '';
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    height: 1.5px;
-    background: var(--text-strong);
+  .tab.active {
+    background: var(--accent);
+    color: var(--accent-contrast);
+    font-weight: 600;
+  }
+
+  .tab.active:hover {
+    background: var(--accent);
+    color: var(--accent-contrast);
   }
 
   .tab-main {
@@ -292,10 +290,19 @@
     flex: 1;
     min-width: 0;
     height: 100%;
-    padding: 0 2px 0 9px;
+    padding: 0 2px 0 13px;
     color: inherit;
     font-size: 12px;
     text-align: left;
+  }
+
+  .tab-main:focus-visible {
+    outline-offset: -3px;
+    border-radius: 999px;
+  }
+
+  .tab.active .tab-main:focus-visible {
+    outline-color: var(--accent-contrast);
   }
 
   .tab-name {
@@ -321,16 +328,20 @@
     background: var(--danger);
   }
 
+  .tab.active .tab-flag.dirty {
+    background: color-mix(in srgb, var(--accent-contrast) 68%, transparent);
+  }
+
   .tab-close {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 20px;
     height: 20px;
-    margin: 0 3px 0 0;
+    margin: 0 4px 0 0;
     flex: none;
-    border-radius: 4px;
-    color: var(--text-faint);
+    border-radius: 50%;
+    color: inherit;
     opacity: 0;
     transition:
       opacity 0.12s ease,
@@ -341,24 +352,29 @@
   .tab:hover .tab-close,
   .tab.active .tab-close,
   .tab-close:focus-visible {
-    opacity: 0.8;
+    opacity: 0.72;
   }
 
   .tab-close:hover {
-    background: var(--surface-hover);
+    background: color-mix(in srgb, var(--text) 12%, transparent);
     color: var(--text-strong);
     opacity: 1;
+  }
+
+  .tab.active .tab-close:hover {
+    background: color-mix(in srgb, var(--accent-contrast) 22%, transparent);
+    color: var(--accent-contrast);
   }
 
   .new-tab {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 25px;
-    height: 25px;
-    margin: 0 0 3px 2px;
+    width: 28px;
+    height: 28px;
+    margin: 0 0 0 2px;
     flex: none;
-    border-radius: 4px;
+    border-radius: 50%;
     color: var(--text-faint);
     transition:
       background-color 0.12s ease,

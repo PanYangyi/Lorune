@@ -1,0 +1,81 @@
+{
+  "activeBefore": "三平台建店_新增31表DDL.sql",
+  "codeColors": [
+    {
+      "color": "rgb(102, 102, 102)",
+      "count": 112,
+      "sample": "("
+    },
+    {
+      "color": "rgb(107, 114, 128)",
+      "count": 71,
+      "sample": "-- ====================="
+    },
+    {
+      "color": "rgb(180, 83, 9)",
+      "count": 54,
+      "sample": "NULL"
+    },
+    {
+      "color": "rgb(38, 38, 38)",
+      "count": 49,
+      "sample": "flag_ship_jd_merchant"
+    },
+    {
+      "color": "rgb(36, 84, 200)",
+      "count": 33,
+      "sample": "CREATE"
+    },
+    {
+      "color": "rgb(122, 62, 168)",
+      "count": 30,
+      "sample": "lang"
+    },
+    {
+      "color": "rgb(15, 122, 79)",
+      "count": 22,
+      "sample": "'主键'"
+    },
+    {
+      "color": "rgb(14, 116, 144)",
+      "count": 12,
+      "sample": "varchar"
+    },
+    {
+      "color": "rgb(136, 136, 136)",
+      "count": 1,
+      "sample": "<!DOCTYPE html>"
+    }
+  ],
+  "markdownRows": [
+    "三平台建店_产品汇报_流程与核心接口.html",
+    "三平台建店_产品汇报_流程与核心接口.md"
+  ],
+  "afterOpenMarkdown": {
+    "activeTab": "三平台建店_产品汇报_流程与核心接口.md",
+    "mdVisible": true,
+    "mdRect": {
+      "x": 316,
+      "y": 123,
+      "width": 569,
+      "height": 41071
+    },
+    "viewButtons": [
+      {
+        "label": "写作",
+        "pressed": "false"
+      },
+      {
+        "label": "阅读",
+        "pressed": "true"
+      }
+    ],
+    "editorVisible": false,
+    "mdTextStart": "三平台建店流程与核心接口（产品经理汇报版）\n\n面向：产品经理 / 业务方 ｜ 日期：2026-12-17 ｜ 配套图：3"
+  },
+  "ok": {
+    "codeHasMultipleColors": true,
+    "openedMarkdownDefaultsToRead": true
+  },
+  "restoredTab": "三平台建店_新增31表DDL.sql"
+}

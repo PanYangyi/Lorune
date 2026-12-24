@@ -37,12 +37,14 @@
   --syntax-heading: #111111;
   --syntax-link: #111111;
   --syntax-code: #6b6b6b;
-  --syntax-keyword: #292929;
-  --syntax-string: #5c5c5c;
-  --syntax-number: #464646;
-  --syntax-property: #333333;
-  --syntax-comment: #969696;
-  --syntax-definition: #1f1f1f;
+  --syntax-keyword: #2454c8;
+  --syntax-string: #0f7a4f;
+  --syntax-number: #b45309;
+  --syntax-property: #7a3ea8;
+  --syntax-comment: #6b7280;
+  --syntax-definition: #0e7490;
+  --syntax-builtin: #b23a48;
+  --syntax-operator: #6b7280;
 
   --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', 'Noto Sans CJK SC', 'Helvetica Neue', Arial, sans-serif;
@@ -101,12 +103,14 @@
   --syntax-heading: #f2f2f2;
   --syntax-link: #f2f2f2;
   --syntax-code: #bdbdbd;
-  --syntax-keyword: #e2e2e2;
-  --syntax-string: #b6b6b6;
-  --syntax-number: #cfcfcf;
-  --syntax-property: #cdcdcd;
-  --syntax-comment: #868686;
-  --syntax-definition: #ececec;
+  --syntax-keyword: #6ea8ff;
+  --syntax-string: #d6a77a;
+  --syntax-number: #b5cea8;
+  --syntax-property: #9cdcfe;
+  --syntax-comment: #7da36d;
+  --syntax-definition: #dcdcaa;
+  --syntax-builtin: #4ec9b0;
+  --syntax-operator: #9a9a9a;
 }
 
 *,
@@ -476,6 +480,15 @@ select.field {
   color: var(--syntax-keyword);
 }
 
+.hljs-operator {
+  color: var(--syntax-operator);
+}
+
+.hljs-variable.language_,
+.hljs-variable.constant_ {
+  color: var(--syntax-keyword);
+}
+
 .hljs-string,
 .hljs-doctag,
 .hljs-regexp {
@@ -492,22 +505,25 @@ select.field {
 .hljs-title,
 .hljs-section,
 .hljs-selector-id,
-.hljs-title.function_ {
+.hljs-title.function_,
+.hljs-title.class_,
+.hljs-type,
+.hljs-selector-class,
+.hljs-selector-pseudo {
   color: var(--syntax-definition);
 }
 
 .hljs-attr,
 .hljs-attribute,
 .hljs-property,
-.hljs-title.class_,
-.hljs-type {
+.hljs-selector-attr {
   color: var(--syntax-property);
 }
 
 .hljs-built_in,
 .hljs-symbol,
 .hljs-bullet {
-  color: var(--syntax-code);
+  color: var(--syntax-builtin);
 }
 
 .hljs-name,
@@ -518,6 +534,10 @@ select.field {
 .hljs-meta,
 .hljs-punctuation {
   color: var(--text-muted);
+}
+
+.hljs-params {
+  color: var(--text);
 }
 
 .hljs-emphasis {

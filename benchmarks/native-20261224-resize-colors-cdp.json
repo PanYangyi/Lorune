@@ -1,0 +1,213 @@
+{
+  "steps": [],
+  "summary": {
+    "before": {
+      "tabs": [
+        {
+          "name": "三平台建店_新增31表DDL.sql",
+          "className": "tab svelte-yic9pk active",
+          "radius": "999px",
+          "height": "31px",
+          "background": "rgb(29, 29, 29)",
+          "color": "rgb(255, 255, 255)",
+          "underlineContent": "none",
+          "underlineHeight": "auto"
+        }
+      ],
+      "sidebarWidth": 252,
+      "aiWidth": 360,
+      "aiOpen": true,
+      "theme": "light",
+      "cssSidebarWidth": "252px",
+      "cssAiWidth": "360px",
+      "readPressed": [],
+      "writePressed": [],
+      "resizers": [
+        {
+          "side": "sidebar",
+          "label": "调整文件栏宽度",
+          "now": "252",
+          "min": "200",
+          "max": "480"
+        },
+        {
+          "side": "assistant",
+          "label": "调整 AI 助手宽度",
+          "now": "360",
+          "min": "300",
+          "max": "560"
+        }
+      ],
+      "preferencesRaw": "{\"theme\":\"light\",\"fontSize\":17,\"measure\":\"comfortable\",\"autoSave\":true,\"sidebarOpen\":true,\"aiOpen\":true}",
+      "mdVisible": false
+    },
+    "afterSidebarDrag": {
+      "tabs": [
+        {
+          "name": "三平台建店_新增31表DDL.sql",
+          "className": "tab svelte-yic9pk active",
+          "radius": "999px",
+          "height": "31px",
+          "background": "rgb(29, 29, 29)",
+          "color": "rgb(255, 255, 255)",
+          "underlineContent": "none",
+          "underlineHeight": "auto"
+        }
+      ],
+      "sidebarWidth": 342,
+      "aiWidth": 360,
+      "aiOpen": true,
+      "theme": "light",
+      "cssSidebarWidth": "342px",
+      "cssAiWidth": "360px",
+      "readPressed": [],
+      "writePressed": [],
+      "resizers": [
+        {
+          "side": "sidebar",
+          "label": "调整文件栏宽度",
+          "now": "342",
+          "min": "200",
+          "max": "480"
+        },
+        {
+          "side": "assistant",
+          "label": "调整 AI 助手宽度",
+          "now": "360",
+          "min": "300",
+          "max": "560"
+        }
+      ],
+      "preferencesRaw": "{\"theme\":\"light\",\"fontSize\":17,\"measure\":\"comfortable\",\"autoSave\":true,\"sidebarOpen\":true,\"aiOpen\":true,\"sidebarWidth\":342,\"aiWidth\":360}",
+      "mdVisible": false
+    },
+    "afterAssistantDrag": {
+      "tabs": [
+        {
+          "name": "三平台建店_新增31表DDL.sql",
+          "className": "tab svelte-yic9pk active",
+          "radius": "999px",
+          "height": "31px",
+          "background": "rgb(29, 29, 29)",
+          "color": "rgb(255, 255, 255)",
+          "underlineContent": "none",
+          "underlineHeight": "auto"
+        }
+      ],
+      "sidebarWidth": 342,
+      "aiWidth": 420,
+      "aiOpen": true,
+      "theme": "light",
+      "cssSidebarWidth": "342px",
+      "cssAiWidth": "420px",
+      "readPressed": [],
+      "writePressed": [],
+      "resizers": [
+        {
+          "side": "sidebar",
+          "label": "调整文件栏宽度",
+          "now": "342",
+          "min": "200",
+          "max": "480"
+        },
+        {
+          "side": "assistant",
+          "label": "调整 AI 助手宽度",
+          "now": "420",
+          "min": "300",
+          "max": "560"
+        }
+      ],
+      "preferencesRaw": "{\"theme\":\"light\",\"fontSize\":17,\"measure\":\"comfortable\",\"autoSave\":true,\"sidebarOpen\":true,\"aiOpen\":true,\"sidebarWidth\":342,\"aiWidth\":420}",
+      "mdVisible": false
+    },
+    "afterReload": {
+      "tabs": [
+        {
+          "name": "三平台建店_新增31表DDL.sql",
+          "className": "tab svelte-yic9pk active",
+          "radius": "999px",
+          "height": "31px",
+          "background": "rgb(29, 29, 29)",
+          "color": "rgb(255, 255, 255)",
+          "underlineContent": "none",
+          "underlineHeight": "auto"
+        }
+      ],
+      "sidebarWidth": 342,
+      "aiWidth": 420,
+      "aiOpen": true,
+      "theme": "light",
+      "cssSidebarWidth": "342px",
+      "cssAiWidth": "420px",
+      "readPressed": [],
+      "writePressed": [],
+      "resizers": [
+        {
+          "side": "sidebar",
+          "label": "调整文件栏宽度",
+          "now": "342",
+          "min": "200",
+          "max": "480"
+        },
+        {
+          "side": "assistant",
+          "label": "调整 AI 助手宽度",
+          "now": "420",
+          "min": "300",
+          "max": "560"
+        }
+      ],
+      "preferencesRaw": "{\"theme\":\"light\",\"fontSize\":17,\"measure\":\"comfortable\",\"autoSave\":true,\"sidebarOpen\":true,\"aiOpen\":true,\"sidebarWidth\":342,\"aiWidth\":420}",
+      "mdVisible": false
+    },
+    "afterRestore": {
+      "tabs": [
+        {
+          "name": "三平台建店_新增31表DDL.sql",
+          "className": "tab svelte-yic9pk active",
+          "radius": "999px",
+          "height": "31px",
+          "background": "rgb(29, 29, 29)",
+          "color": "rgb(255, 255, 255)",
+          "underlineContent": "none",
+          "underlineHeight": "auto"
+        }
+      ],
+      "sidebarWidth": 252,
+      "aiWidth": 360,
+      "aiOpen": true,
+      "theme": "light",
+      "cssSidebarWidth": "252px",
+      "cssAiWidth": "360px",
+      "readPressed": [],
+      "writePressed": [],
+      "resizers": [
+        {
+          "side": "sidebar",
+          "label": "调整文件栏宽度",
+          "now": "252",
+          "min": "200",
+          "max": "480"
+        },
+        {
+          "side": "assistant",
+          "label": "调整 AI 助手宽度",
+          "now": "360",
+          "min": "300",
+          "max": "560"
+        }
+      ],
+      "preferencesRaw": "{\"theme\":\"light\",\"fontSize\":17,\"measure\":\"comfortable\",\"autoSave\":true,\"sidebarOpen\":true,\"aiOpen\":true}",
+      "mdVisible": false
+    }
+  },
+  "ok": {
+    "capsuleTabs": true,
+    "grewSidebar": true,
+    "grewAi": true,
+    "persistedAfterReload": true,
+    "restoredOriginal": true,
+    "defaultReading": false
+  }
+}

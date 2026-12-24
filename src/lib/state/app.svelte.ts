@@ -15,6 +15,10 @@ import {
   trashEntry,
 } from '../api';
 import {
+  AI_WIDTH_DEFAULT,
+  SIDEBAR_WIDTH_DEFAULT,
+  clampAiWidth,
+  clampSidebarWidth,
   loadPreferences,
   persistPreferences,
   readWorkspacePaths,
@@ -112,6 +116,26 @@ export class AppState {
 
   toggleAiPanel(): void {
     this.updatePreferences({ aiOpen: !this.preferences.aiOpen });
+  }
+
+  setSidebarWidth(width: number): void {
+    const next = clampSidebarWidth(width);
+    if (next === this.preferences.sidebarWidth) return;
+    this.updatePreferences({ sidebarWidth: next });
+  }
+
+  setAiWidth(width: number): void {
+    const next = clampAiWidth(width);
+    if (next === this.preferences.aiWidth) return;
+    this.updatePreferences({ aiWidth: next });
+  }
+
+  resetSidebarWidth(): void {
+    this.setSidebarWidth(SIDEBAR_WIDTH_DEFAULT);
+  }
+
+  resetAiWidth(): void {
+    this.setAiWidth(AI_WIDTH_DEFAULT);
   }
 
   toggleFocus(): void {

@@ -2,7 +2,7 @@
 
 本目录包含两份**未签名**的本地构建，均为 v0.2.0，但构建日期与界面版本不同：
 
-- **Windows x64（2026-12-24，编辑体验修复版）**：`lorune-0.2.0-windows-x64-setup.exe`，NSIS 安装包，**5.89 MiB**（6,181,151 字节，SHA-256 `bd488001e62cc8c24602ce5703955fbe51c085152e255a5352c66434e689085f`，见 `SHA256SUMS`）。包含 [08 白底黑字标识与侧栏落位](../docs/08-白底黑字标识与侧栏落位.md) 与 [10 编辑体验与模型列表修复](../docs/10-编辑体验与模型列表修复.md) 的全部改动：写作态空白修复、Markdown 默认阅读态、代码高亮/折叠/格式化、远程图片、AI 模型列表。已在 Windows 11 x64 上完成静默安装 → 启动（默认阅读态）→ 切写作态（正文可见）→ 关闭；旧版静默卸载验证见 [09](../docs/09-Windows安装包构建与验证.md)，本轮未重测卸载。
+- **Windows x64（2026-12-24，可调面板版）**：`lorune-0.2.0-windows-x64-setup.exe`，NSIS 安装包，**5.90 MiB**（6,185,438 字节，SHA-256 `35d0ff5bbdd239655b2857799024052e0c7022f35a09f8f0ef998f75560c4bbe`，见 `SHA256SUMS`）。包含 [08 白底黑字标识与侧栏落位](../docs/08-白底黑字标识与侧栏落位.md)、[10 编辑体验与模型列表修复](../docs/10-编辑体验与模型列表修复.md) 与 [11 可调面板与彩色语法高亮](../docs/11-可调面板与彩色语法高亮.md) 的全部改动：写作态空白修复、Markdown 默认阅读态、代码高亮/折叠/格式化、远程图片、AI 模型列表、文件栏/AI 助手拖宽、胶囊标签与多语言彩色语法高亮。已在 Windows 11 x64 上完成静默安装 → 启动（恢复 SQL 文档、写作态彩色代码可见）→ 拖宽/重载保持/恢复 → 打开 Markdown 默认阅读 → 关闭；旧版静默卸载验证见 [09](../docs/09-Windows安装包构建与验证.md)，本轮未重测卸载。
 - **macOS arm64（2026-12-23，旧标识版）**：`lorune-0.2.0-macos-arm64.zip`（**7.10 MiB**，7,449,239 字节；校验和见 `SHA256SUMS`）是推荐用于本机试用的压缩包；`macos-arm64/lorune.app` 是未压缩的应用包（17.05 MiB）。**该包尚未包含 2026-12-24 的白底黑字标识与侧栏落位**；若需要新界面，请在 macOS 上从当前源码重新构建。
 
 ## 使用 Windows 安装包
@@ -11,7 +11,7 @@
 2. 默认按当前用户安装到 `%LOCALAPPDATA%\lorune`，并在开始菜单与桌面创建 `lorune.lnk`；若之前安装时选过目录，会沿用上次位置（本轮在 `D:\软件安装\安装目录\lorune` 覆盖安装）。无需管理员；运行需要系统的 Edge WebView2 Runtime（本机为 159.0.4402.78）。
 3. 启动：开始菜单/桌面快捷方式，或 `%LOCALAPPDATA%\lorune\lorune.exe`。卸载：设置 → 应用 → lorune，或运行 `%LOCALAPPDATA%\lorune\uninstall.exe`。已验证 `/S` 静默卸载并清理安装目录、快捷方式与 HKCU 卸载项。
 4. 安装包**未签名**；其他机器可能触发 SmartScreen/UAC 提示。没有 MSI 或自动更新。
-5. 原始记录与边界见 [`benchmarks/windows-release-install-smoke-20261224.txt`](../benchmarks/windows-release-install-smoke-20261224.txt)、[`benchmarks/windows-release-build-20261224.txt`](../benchmarks/windows-release-build-20261224.txt) 和 [09](../docs/09-Windows安装包构建与验证.md)。
+5. 原始记录与边界见 [`benchmarks/windows-release-build-20261224-resize-colors.txt`](../benchmarks/windows-release-build-20261224-resize-colors.txt)、[`benchmarks/native-20261224-resize-colors-cdp.json`](../benchmarks/native-20261224-resize-colors-cdp.json) 和 [11](../docs/11-可调面板与彩色语法高亮.md)；更早的安装/卸载记录见 [`benchmarks/windows-release-install-smoke-20261224.txt`](../benchmarks/windows-release-install-smoke-20261224.txt) 与 [09](../docs/09-Windows安装包构建与验证.md)。
 
 ## 打开方式（macOS）
 
@@ -23,12 +23,12 @@
 ## 重要限制
 
 - **平台与签名**：macOS 包仅支持 Apple Silicon（macOS arm64），2026-12-23 在本机 macOS 26.2 构造，未在旧版 macOS、Intel Mac 验证；Windows 包仅 Windows x64，2026-12-24 只在 Windows 11 26H2 x64 上验证，未在 Windows 10 或 Windows on ARM 验证。没有 Linux 安装包。两版均**未签名、未公证**，是本地开发发布物，不是面向公开分发的正式版本。
-- **Windows 安装包边界**：本轮已完成静默安装、安装版默认阅读态、切写作态正文可见与关闭窗口；没有点击交互式安装向导，也没有在安装版里自动化编辑/保存文件或走真实 AI 流程，亦未做 Windows 内存/启动采样，未重测新版卸载。SmartScreen 可能提示。详见 [10](../docs/10-编辑体验与模型列表修复.md)。
+- **Windows 安装包边界**：本轮已完成静默安装、安装版启动、SQL 彩色代码、胶囊标签、拖宽并重载保持/恢复、Markdown 默认阅读与关闭窗口；没有点击交互式安装向导，也没有在安装版里自动化编辑/保存文件或走真实 AI 流程，亦未做 Windows 内存/启动采样，未重测新版卸载。SmartScreen 可能提示。详见 [11](../docs/11-可调面板与彩色语法高亮.md)。
 - **macOS 包是旧标识版**：`lorune-0.2.0-macos-arm64.zip` 为 2026-12-23 品牌统一版，未包含 2026-12-24 的白底黑字标识与侧栏落位；新标识的 macOS 包需在 macOS 上重打。
 - 没有真实 AI 服务 Key 联调记录。AI 设置、流式协议和“先 diff 后应用”流程已实现；Rust 已用本机回环 HTTP 验证 OpenAI/Anthropic 基本协议，前端有 27 项提案规则/审批状态测试，但首次使用请以你的服务商实际返回为准。详见 `docs/04-AI链路验证与安全说明.md`。
 - 没有在原生窗口内完成自动点击验证。`design/screenshots/` 的截图与文件管理 E2E 来自镜像前端 + 模拟命令层的浏览器 QA；macOS 发布应用只做了进程级启动 smoke，Windows 安装版另做了欢迎页窗口、品牌侧栏与安装/卸载 smoke（见 09）。Rust 命令层另有真实文件系统与 Tauri IPC 分发测试。
 - 内存口径：2026-12-23 品牌统一版 macOS release 空载 5 秒单次采样，主进程与 3 个 WebKit 辅助进程 RSS 合计约 **208.0 MiB**（未去重共享页，不是首帧时间；主进程 95 ms 可见，首个 WebKit helper 331 ms 可见）；此前四次为 237.7 / 250.4 / 205.8 / 203.7 MiB。系统 WebView 是内存主要来源；若需要 100 MiB 以内的超轻量编辑器，这个技术路线的实际占用不达标。Windows 未做同类采样。详见 `docs/03-质量验证与性能报告.md`。
-- 自动化验证状态（2026-12-24 最终）：前端 **53 项**测试（6 个文件）、Windows `cargo test` **28 项**通过（1 项 Unix-only 未编译；macOS 29 项为 2026-12-23 结果）、`svelte-check` 0 errors / 0 warnings；**13 张**界面截图见 `design/screenshots/`，文件管理 Playwright E2E 7 条检查通过（0 页面错误），Windows 安装版静默安装/默认阅读态/写作态显示 smoke 通过。它们仍不是原生窗口完整交互自动化。品牌统一细节见 `docs/07-品牌统一为lorune.md`，白底黑字标识见 `docs/08-白底黑字标识与侧栏落位.md`，编辑体验修复与最新 Windows 包见 `docs/10-编辑体验与模型列表修复.md`。
+- 自动化验证状态（2026-12-24 最终）：前端 **57 项**测试（7 个文件）、Windows `cargo test` **28 项**通过（1 项 Unix-only 未编译；macOS 29 项为 2026-12-23 结果）、`svelte-check` 0 errors / 0 warnings；**16 张**界面截图见 `design/screenshots/`，文件管理 Playwright E2E 7 条检查通过（0 页面错误），Windows 安装版静默安装/启动/拖宽/胶囊标签/彩色代码/Markdown 默认阅读 smoke 通过。它们仍不是原生窗口完整交互自动化。品牌统一细节见 `docs/07-品牌统一为lorune.md`，白底黑字标识见 `docs/08-白底黑字标识与侧栏落位.md`，编辑体验修复见 `docs/10-编辑体验与模型列表修复.md`，最新 Windows 包与可调面板/彩色高亮见 `docs/11-可调面板与彩色语法高亮.md`。
 
 ## 从源码验证与重建
 
