@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core';
+import { existsSync } from 'node:fs';
 import { readdir, readFile, stat, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -115,7 +116,7 @@ async function collectImages(dir) {
             : ext === '.ico'
               ? 'image/x-icon'
               : `image/${ext.slice(1)}`;
-      imageDataByPath[full] = `data:${mime};base64,${bytes.toString('base64')}`;
+      imageDataByPath[full.split(path.sep).join('/')] = `data:${mime};base64,${bytes.toString('base64')}`;
     }
   }
 }
@@ -124,8 +125,18 @@ const firstRoot = trees[0].root;
 const initial = allFiles[path.join(firstRoot, '欢迎回来.md')];
 const relativeInitial = initial.relativePath;
 
+const chromePath = [
+  process.env.LORUNE_CHROME_PATH || process.env.CHROME_PATH,
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+].find((candidate) => candidate && existsSync(candidate));
+if (!chromePath) throw new Error('Chrome not found; set LORUNE_CHROME_PATH or CHROME_PATH to its executable.');
+
 const browser = await chromium.launch({
-  executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath: chromePath,
   headless: true,
   args: ['--force-color-profile=srgb', '--disable-features=Translate'],
 });
@@ -197,7 +208,7 @@ await context.addInitScript(({ trees, treesByRoot, files, workspaceRoots, imageD
             throw { code: 'REMOTE_IMAGE_BLOCKED', message: '阅读视图不会自动加载外部图片。' };
           }
           const decoded = decodeURIComponent(args.src.split(/[?#]/)[0].trim());
-          const parts = args.docPath.split('/');
+          const parts = args.docPath.split(/[\\/]/);
           parts.pop();
           for (const part of decoded.split('/')) {
             if (!part || part === '.') continue;
@@ -385,6 +396,32 @@ await page.waitForSelector('.ai-panel, aside[aria-label="AI 助手"]');
 await page.waitForTimeout(500);
 await capture('05-ai-assistant.png');
 
+// Collapsing the sidebar moves the brand into a compact top-bar leading slot.
+await page.locator('button[aria-label="切换 AI 助手"]').click();
+await page.waitForSelector('.brand-bar .brand-word');
+await page.locator('.brand-collapse').click();
+await page.waitForSelector('.topbar-leading .brand-name');
+if ((await page.locator('.brand-bar').count()) !== 0) throw new Error('sidebar still visible after collapse');
+if ((await page.locator('.topbar-leading .brand-name').innerText()).trim() !== 'lorune') {
+  throw new Error('top-bar brand wordmark missing after sidebar collapse');
+}
+await page.waitForTimeout(300);
+await capture('09-sidebar-collapsed-light.png');
+await page.locator('.topbar-leading button[aria-label="展开文件栏"]').click();
+await page.waitForSelector('.brand-bar .brand-word');
+if ((await page.locator('.topbar-leading').count()) !== 0) throw new Error('compact top-bar brand lingered after expand');
+
+// Focus mode keeps its own minimal exit bar and hides both top bar and sidebar.
+await page.locator('.topbar button[aria-label="进入专注模式"]').click();
+await page.waitForSelector('.focus-bar');
+if ((await page.locator('.topbar').count()) !== 0) throw new Error('top bar visible in focus mode');
+if ((await page.locator('.brand-bar').count()) !== 0) throw new Error('sidebar visible in focus mode');
+await page.waitForTimeout(300);
+await capture('10-focus-light.png');
+await page.locator('.focus-exit').click();
+await page.waitForSelector('.topbar');
+console.log('sidebar collapse / focus mode:', 'ok');
+
 // The empty first-run page is intentionally sparse and monochrome.
 await page.evaluate(() => {
   localStorage.setItem('lorune.workspaces.v1', '[]');
@@ -392,6 +429,7 @@ await page.evaluate(() => {
   const stored = JSON.parse(localStorage.getItem('lorune.preferences.v1') || '{}');
   stored.theme = 'light';
   stored.aiOpen = false;
+  stored.sidebarOpen = true;
   localStorage.setItem('lorune.preferences.v1', JSON.stringify(stored));
 });
 await page.reload({ waitUntil: 'networkidle' });

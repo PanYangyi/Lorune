@@ -5,7 +5,7 @@
 ![lorune 写作视图：黑白界面，同时展示多个本地文件夹](design/screenshots/01-writing-light.png)
 
 ![version](https://img.shields.io/badge/version-0.2.0-111111?style=flat-square)
-![platform](https://img.shields.io/badge/platform-macOS%20arm64-555555?style=flat-square)
+![platform](https://img.shields.io/badge/platform-macOS%20arm64%20%7C%20Windows%20x64-555555?style=flat-square)
 ![desktop](https://img.shields.io/badge/Tauri-2-333333?style=flat-square)
 ![frontend](https://img.shields.io/badge/Svelte-5-333333?style=flat-square)
 ![backend](https://img.shields.io/badge/Rust-stable-333333?style=flat-square)
@@ -57,7 +57,7 @@ lorune 直接打开你已有的本地文件夹，而不是把内容导入另一�
 | :---: | :---: |
 | ![深色阅读视图](design/screenshots/04-reading-dark.png) | ![高级排版](design/screenshots/07-advanced-light.png) |
 
-其余截图位于 [`design/screenshots/`](design/screenshots/)：欢迎页、写作/阅读、设置、AI 助手、新建文件、多根工作区和 Mermaid。截图由 [`scripts/capture_ui.mjs`](scripts/capture_ui.mjs) 对真实前端与模拟 Tauri 命令层生成，是可复现的界面 QA，不代表原生窗口自动化测试结果。
+全部 11 张截图位于 [`design/screenshots/`](design/screenshots/)：欢迎页、写作/阅读、设置、AI 助手、新建文件、多根工作区、Mermaid、高级排版，以及侧栏折叠态和专注态。截图由 [`scripts/capture_ui.mjs`](scripts/capture_ui.mjs) 对真实前端与模拟 Tauri 命令层生成，是可复现的界面 QA，不代表原生窗口自动化测试结果。
 
 ## 技术架构
 
@@ -88,21 +88,28 @@ Rust 后端
 
 ## 快速开始
 
+### 使用 Windows 安装包（2026-12-24 新标识版）
+
+- 下载 [`releases/lorune-0.2.0-windows-x64-setup.exe`](releases/lorune-0.2.0-windows-x64-setup.exe)（5.67 MiB），在 Windows x64 上运行安装（已在 Windows 11 x64 验证）。安装包**未签名**，SmartScreen 可能提示；请在确认来源后选择仍要运行。
+- 默认按当前用户安装到 `%LOCALAPPDATA%\lorune`，创建开始菜单和桌面快捷方式；卸载可用「设置 → 应用 → lorune」或运行 `%LOCALAPPDATA%\lorune\uninstall.exe`。运行需要 Edge WebView2 Runtime（多数 Windows 11 已自带）。
+- 已完成的验证：静默安装、安装版启动（欢迎页/侧栏品牌）与静默卸载，卸载后的目录、快捷方式与卸载项清理见 [09-Windows安装包构建与验证.md](docs/09-Windows安装包构建与验证.md)。未做交互式安装向导、Windows 10/ARM64 或安装版完整文件流程验证。
+- 可选示例：把 [`examples/示例工作区`](examples/示例工作区) 与 [`examples/资料库`](examples/资料库) 一起添加，打开《欢迎回来.md》或《高级排版.md》。
+
 ### 使用 macOS 安装包
 
-- 下载 [`releases/lorune-0.2.0-macos-arm64.zip`](releases/lorune-0.2.0-macos-arm64.zip)（7.10 MiB），解压后打开 `lorune.app`。
+- 下载 [`releases/lorune-0.2.0-macos-arm64.zip`](releases/lorune-0.2.0-macos-arm64.zip)（7.10 MiB），解压后打开 `lorune.app`。该包是 **2026-12-23 构建**，尚未包含 2026-12-24 的白底黑字标识与侧栏落位；新标识版需在 macOS 上重新打包。
 - 详细说明与校验和见 [`releases/README.md`](releases/README.md) 和 [`releases/SHA256SUMS`](releases/SHA256SUMS)。
-- 当前构建仅支持 **macOS arm64**、未签名、未公证；若被 Gatekeeper 拦截，可在 Finder 中右键 `lorune.app` →「打开」。
+- 该包仅支持 **macOS arm64**、未签名、未公证；若被 Gatekeeper 拦截，可在 Finder 中右键 `lorune.app` →「打开」。
 - 可选示例：把 [`examples/示例工作区`](examples/示例工作区) 与 [`examples/资料库`](examples/资料库) 一起添加，打开《欢迎回来.md》或《高级排版.md》。
 
 ### 从源码运行
 
 环境要求：
 
-- Node.js 20.19+ 或 22.12+（当前在 Node.js 26.6.0 上验证）
+- Node.js 20.19+ 或 22.12+（macOS 上在 Node.js 26.6.0 验证；2026-12-24 在 Windows 11 上用 Node.js 24.18.0、npm 11.16.0 复验）
 - Rust stable 与 Cargo
 - 对应平台的 [Tauri 2 系统依赖](https://v2.tauri.app/start/prerequisites/)：macOS 需要 Xcode Command Line Tools，Windows 需要 WebView2，Linux 需要 WebKitGTK 等
-- 若 `cargo` 不在当前 shell 的 `PATH` 中，先执行 `source "$HOME/.cargo/env"`
+- 若 `cargo` 不在当前 shell 的 `PATH` 中，macOS/Linux 先执行 `source "$HOME/.cargo/env"`；Windows PowerShell 可把 `%USERPROFILE%\.cargo\bin` 加入 PATH 后重开终端
 
 ```bash
 npm install
@@ -129,30 +136,34 @@ node scripts/capture_ui.mjs
 node scripts/test_file_management_ui.mjs
 ```
 
+两个脚本默认自动寻找系统 Chrome；找不到时可用 `LORUNE_CHROME_PATH` 或 `CHROME_PATH` 指向 Chrome 可执行文件。
+
 ## 验证结果
 
-以下结果于 **2026-12-23** 在 Apple Silicon Mac、macOS 26.2 上复验；完整命令、原始日志与历史口径见 [质量验证与性能报告](docs/03-质量验证与性能报告.md) 与 [`benchmarks/`](benchmarks/)。
+以下结果合并 **2026-12-23** 的 Apple Silicon Mac / macOS 26.2 全量复验，以及 **2026-12-24** 的 Windows 11 增量复验（白底黑字标识与侧栏落位见 [08-白底黑字标识与侧栏落位](docs/08-白底黑字标识与侧栏落位.md)，Windows 安装包见 [09-Windows安装包构建与验证](docs/09-Windows安装包构建与验证.md)）。未在 2026-12-24 重跑的项目沿用对应日期的结果；完整命令、原始日志与历史口径见 [质量验证与性能报告](docs/03-质量验证与性能报告.md) 与 [`benchmarks/`](benchmarks/)。
 
 | 检查 | 结果 |
 | --- | --- |
-| Svelte / TypeScript 静态检查 | 0 errors，0 warnings |
-| 前端单元测试 | Vitest：5 个文件、47 项通过 |
-| Rust 测试 | 29 项通过（AI 12、workspace 15、watcher 2） |
-| Rust 格式与 Clippy | `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过 |
-| 前端生产构建 | 通过（1,615 个模块）；仍有懒加载 chunk 超过 500 kB 的 Vite 提示 |
-| 文件管理 E2E | 7 条检查通过，0 个页面错误（浏览器模拟 Tauri 命令层） |
-| 界面截图 QA | 9 个场景，双工作区、共 10 个示例文件，控制台 0 错误 |
-| release 构建 | macOS arm64 `.app` 17.05 MiB；zip 7.10 MiB（7,449,239 字节）；Tauri release 编译 24.48 秒 |
+| Svelte / TypeScript 静态检查 | 0 errors，0 warnings（2026-12-24，Windows） |
+| 前端单元测试 | Vitest：5 个文件、47 项通过（2026-12-24，Windows） |
+| Rust 测试 | macOS：29 项通过（AI 12、workspace 15、watcher 2；2026-12-23）；Windows：28 项通过（1 项 `#[cfg(unix)]` 测试未编译；2026-12-24） |
+| Rust 格式与 Clippy | 2026-12-23 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过；2026-12-24 Windows 重跑 `cargo fmt --check` 通过，未重跑 clippy |
+| 前端生产构建 | 通过（1,617 个模块，2026-12-24）；仍有懒加载 chunk 超过 500 kB 的 Vite 提示 |
+| 文件管理 E2E | 7 条检查通过，0 个页面错误（浏览器模拟 Tauri 命令层，2026-12-24 Windows） |
+| 界面截图 QA | 11 个场景，双工作区、共 10 个示例文件，控制台 0 错误（2026-12-24 Windows；新增折叠态与专注态） |
+| Tauri 原生窗口 | 2026-12-24 Windows `tauri dev` 启动成功并核对侧栏/折叠态品牌 |
+| Windows 安装包 smoke | `lorune-0.2.0-windows-x64-setup.exe` 5.67 MiB（5,949,362 字节，SHA-256 见 `releases/SHA256SUMS`）：静默安装 → 安装版启动（欢迎页/侧栏品牌）→ 静默卸载全部通过，安装目录、快捷方式与卸载项已清理；安装包未签名（2026-12-24，Windows 11 x64） |
+| release 构建 | macOS arm64 `.app` 17.05 MiB；zip 7.10 MiB（7,449,239 字节）；Tauri release 编译 24.48 秒（2026-12-23）。Windows x64 NSIS：5.67 MiB，Vite 1.06 s、release 编译 40.55 s（2026-12-24） |
 
-**体积**：前端最小首屏 JS 为 **45.27 KiB gzip**，入口 CSS 为 **8.11 KiB gzip**；CodeMirror、markdown-it、KaTeX、Mermaid、Prettier 等大依赖按需加载。阅读器懒加载 chunk 为 231.85 KiB gzip，Mermaid 图表类型进一步拆分后按需加载。
+**体积**：2026-12-24 的前端入口 JS 为 **46.11 KiB gzip**（138,604 字节，Node zlib -9），入口 CSS 为 **8.27 KiB gzip**（44,084 字节）；2026-12-23 为 45.27 / 8.11 KiB。CodeMirror、markdown-it、KaTeX、Mermaid、Prettier 等大依赖按需加载。2026-12-24 构建中，编辑器 chunk 为 191.99 kB gzip，阅读器 chunk 为 242.76 kB gzip（Vite 报告；2026-12-23 为 183.68 / 231.85 KiB）；Mermaid 图表类型进一步拆分后按需加载。
 
 **内存与启动**：2026-12-23 的 release 空载 5 秒单次采样中，主进程 + 三个新 WebKit 辅助进程 RSS 合计约 **208.0 MiB**（相加未去重，不是物理内存精确值）；调用 `open -n` 到主进程可见 95 ms，到首个新 WebKit 辅助进程可见 331 ms。这些是**进程可见时点**，不是首帧或窗口可交互时间，也不是统计样本。此前四次采样为 203.7–250.4 MiB；因此“安装包小”成立，但不能宣称“100 MiB 以内的超轻量内存占用”。
 
 ### 已知限制
 
-- 仅验证并发布 **macOS arm64**；Windows/Linux 配置存在但未做真机验证，也未生成安装包。应用未签名、未公证，无 `.dmg`、自动更新或公开分发配置。
+- 发布物包含 **macOS arm64**（2026-12-23，旧品牌）与 **Windows x64 NSIS 安装包**（2026-12-24，新标识；已在 Windows 11 x64 完成静默安装/启动/卸载 smoke）。未在 Windows 10、Windows on ARM、Linux 上验证；未生成 `.dmg`、MSI、自动更新签名或公开分发配置。全部本地构建均**未签名、未公证**，Windows SmartScreen 可能提示。
 - 未使用真实云端 API Key 联调；AI 的请求头、SSE 流、工具调用与错误映射由本机回环 HTTP 测试覆盖，真实 TLS 与服务差异仍需在发布前实测。
-- 原生窗口内的完整交互尚未自动化验证。界面截图与文件管理 E2E 基于浏览器与模拟 Tauri 命令层；Rust 侧另有真实临时目录、路径围栏和 Tauri IPC 分发测试；release 仅做进程级启动 smoke。
+- 原生窗口内的完整交互尚未自动化验证。界面截图与文件管理 E2E 基于浏览器与模拟 Tauri 命令层；2026-12-24 的 Windows 原生检查覆盖 `tauri dev` 窗口的品牌/侧栏收起展开、安装版欢迎页窗口与静默安装/卸载，未在安装版里自动化打开/编辑/保存文件；Rust 侧另有真实临时目录、路径围栏和 Tauri IPC 分发测试；没有做 Windows 性能采样。
 - 大文件（>2 MB）暂不支持编辑，不做 PDF/Office 文档或原始 HTML/远程图片渲染。
 
 ## 目录结构
@@ -164,10 +175,10 @@ lorune/
 ├── tests/                   # Vitest 前端单元测试
 ├── scripts/                 # 图标生成、界面截图、文件管理 E2E
 ├── examples/                # 可同时打开的示例工作区和资料库
-├── design/                  # 黑白图标原稿与 9 张界面截图
+├── design/                  # 白底黑字标识原稿（lorune-mark.svg / lorune-icon-1024.png）与 11 张界面截图
 ├── docs/                    # 选型、架构、验证、安全与变更说明
 ├── benchmarks/              # 构建、测试、体积与原生 smoke 原始记录
-├── releases/                # macOS arm64 应用包、zip 与校验和
+├── releases/                # macOS arm64 包、Windows x64 NSIS 安装包与校验和
 └── README.md
 ```
 
@@ -182,6 +193,8 @@ lorune/
 | [05 · 黑白改版与多工作区](docs/05-黑白改版与多工作区.md) | Typora 式黑白视觉、多根工作区模型与迁移 |
 | [06 · 文件系统与高级 Markdown 增强](docs/06-文件系统与高级Markdown增强.md) | 文件监听、文件管理、本地图片、KaTeX、脚注与 Mermaid |
 | [07 · 品牌统一为 lorune](docs/07-品牌统一为lorune.md) | 品牌、图标、存储命名空间、发布包与最终复验 |
+| [08 · 白底黑字标识与侧栏落位](docs/08-白底黑字标识与侧栏落位.md) | 月点 L. 白底黑字标记、侧栏顶部品牌位、图标重做与 Windows 复验 |
+| [09 · Windows安装包构建与验证](docs/09-Windows安装包构建与验证.md) | Windows x64 NSIS 安装包、SHA-256、静默安装/启动/卸载 smoke 与边界 |
 
 ## 非目标
 
@@ -200,7 +213,8 @@ lorune/
 - [ ] 多文档查找替换与更完整的文件树键盘导航
 - [ ] PDF / HTML 导出与打印样式
 - [ ] 设置导入导出（不含密钥）与更丰富的 AI 模型发现
-- [ ] Windows / Linux 真机验证、代码签名、公证与自动更新
+- [x] Windows 11 x64 NSIS 安装包构建、安装/启动/卸载 smoke（2026-12-24）
+- [ ] Linux 真机验证、Windows 10/ARM64 验证、代码签名、公证与自动更新
 - [ ] 超过 2 MB 文件的只读分块查看
 
 ## 许可

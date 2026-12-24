@@ -1,0 +1,52 @@
+lorune v0.2.0 Windows x64 NSIS installer — install / launch / uninstall smoke
+Date: 2026-12-24 (Asia/Shanghai)
+Host: Windows 11 10.0.26300 (26H2), x64, 2880x1800 desktop
+
+Installer
+  releases\lorune-0.2.0-windows-x64-setup.exe
+  size: 5,949,362 bytes (5.67 MiB)
+  sha256: 9B972FE98E0EA44E2FA9FA6B62675A3DBBA4650A7CE157BCB6CAE86386A07DAF
+  signature: NotSigned (Get-AuthenticodeSignature)
+  version: ProductName=lorune, ProductVersion=0.2.0, FileVersion=0.2.0
+
+Silent install
+  pre: C:\Users\13757\AppData\Local\lorune missing; no lorune shortcuts/registry entries
+  command: Start-Process -FilePath <installer> -ArgumentList '/S' -Wait
+  exit code: 0; elapsed 2.5 s
+  install dir: C:\Users\13757\AppData\Local\lorune
+    lorune.exe      15,973,376 bytes
+    uninstall.exe       80,961 bytes
+  registry (HKCU uninstall entry matching DisplayName lorune):
+    DisplayName=lorune, DisplayVersion=0.2.0
+    InstallLocation="C:\Users\13757\AppData\Local\lorune"
+    UninstallString="C:\Users\13757\AppData\Local\lorune\uninstall.exe"
+  shortcuts:
+    C:\Users\13757\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\lorune.lnk
+    C:\Users\13757\Desktop\lorune.lnk
+
+Launch of installed app
+  C:\Users\13757\AppData\Local\lorune\lorune.exe
+  PID: 14012; MainWindowTitle=lorune; Responding=True
+  CUA window: title "lorune", bounds x=225 y=9 width=2644 height=1780
+  UI tree: RootWebArea "lorune" includes "收起文件栏", "工作区", "开始写作", "打开文件夹"
+  screenshot: benchmarks\native-windows-release-installed-20261224.webp (1554x1046 preview, 192,306 bytes)
+    cua screenshot sha256: 231f1583180a44de046521a9b12ec26f02d59448dab744441861ad04fc2792e2
+  note: the installed app showed the dark theme because this machine already had the
+        dark preference saved for com.lorune.editor; brand mark and sidebar layout rendered.
+  close: UI Automation Window.Close dispatched; window list empty; process exited
+
+Silent uninstall
+  command: C:\Users\13757\AppData\Local\lorune\uninstall.exe /S (Start-Process -Wait)
+  exit code: 0; elapsed 2.4 s; waited 1.2 s for cleanup
+  install dir exists: False
+  Start Menu shortcut exists: False
+  Desktop shortcut exists: False
+  HKCU uninstall entry matching lorune: none
+  lorune processes: none
+
+Boundary
+  - Silent install/uninstall only; the interactive installer wizard was not clicked.
+  - Only the welcome/window state above was inspected; file open/save/AI flows in the
+    installed app were not automated in this smoke.
+  - Not code-signed or notarized; Windows SmartScreen may warn on other machines.
+  - Not tested on Windows 10 or Windows on ARM; no MSI package.

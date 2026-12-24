@@ -9,6 +9,7 @@
   import ConflictDialog from './lib/components/ConflictDialog.svelte';
   import Toasts from './lib/components/Toasts.svelte';
   import Icon from './lib/components/Icon.svelte';
+  import BrandMark from './lib/components/BrandMark.svelte';
   import { errorMessage, isTauriRuntime, listenWorkspaceChanges } from './lib/api';
   import { editorRegistry } from './lib/editor/registry';
   import { formatActiveDocument, openSafeExternalLink } from './lib/actions';
@@ -390,7 +391,7 @@
   });
 </script>
 
-<div class="app-shell" class:focus-mode={app.focusMode}>
+<div class="app-shell" class:focus-mode={app.focusMode} class:mac={isMac}>
   {#if app.focusMode && activeDoc}
     <header class="focus-bar" data-tauri-drag-region>
       <div class="focus-identity" data-tauri-drag-region>
@@ -405,93 +406,102 @@
         <span class="focus-kbd">Esc</span>
       </button>
     </header>
-  {:else}
-    <TopBar />
   {/if}
 
-  <div class="work-area">
+  <div class="app-body">
     {#if !app.focusMode && app.preferences.sidebarOpen}
       <Sidebar />
     {/if}
 
-    <main class="document-area">
-      {#if activeDoc}
-        <div class="document-stage">
-          {#each app.docs as doc (doc.id)}
-            <div class="editor-slot" class:active={doc.id === activeDoc.id && !readingActive}>
-              {#if EditorPane}
-                <EditorPane {doc} />
-              {:else if doc.id === activeDoc.id && !readingActive}
-                <div class="stage-message">
-                  {#if editorError}
-                    <Icon name="alert-triangle" size={22} />
-                    <p>编辑器载入失败</p>
-                    <span>{editorError}</span>
+    <div class="main-column">
+      {#if !(app.focusMode && activeDoc)}
+        <TopBar />
+      {/if}
+
+      <div class="work-area">
+        <main class="document-area">
+          {#if activeDoc}
+            <div class="document-stage">
+              {#each app.docs as doc (doc.id)}
+                <div class="editor-slot" class:active={doc.id === activeDoc.id && !readingActive}>
+                  {#if EditorPane}
+                    <EditorPane {doc} />
+                  {:else if doc.id === activeDoc.id && !readingActive}
+                    <div class="stage-message">
+                      {#if editorError}
+                        <Icon name="alert-triangle" size={22} />
+                        <p>编辑器载入失败</p>
+                        <span>{editorError}</span>
+                      {:else}
+                        <span class="spinner" aria-hidden="true"></span>
+                        <p>正在载入编辑器…</p>
+                      {/if}
+                    </div>
+                  {/if}
+                </div>
+              {/each}
+
+              {#if readingActive}
+                <div class="reading-slot">
+                  {#if MarkdownView}
+                    <MarkdownView
+                      doc={activeDoc}
+                      onOpenLink={(href: string) => void openSafeExternalLink(href)}
+                      onEdit={() => void switchToWriteFromReading()}
+                    />
+                  {:else if markdownError}
+                    <div class="stage-message">
+                      <Icon name="alert-triangle" size={22} />
+                      <p>阅读视图载入失败</p>
+                      <span>{markdownError}</span>
+                    </div>
                   {:else}
-                    <span class="spinner" aria-hidden="true"></span>
-                    <p>正在载入编辑器…</p>
+                    <div class="stage-message">
+                      <span class="spinner" aria-hidden="true"></span>
+                      <p>正在载入阅读视图…</p>
+                    </div>
                   {/if}
                 </div>
               {/if}
             </div>
-          {/each}
 
-          {#if readingActive}
-            <div class="reading-slot">
-              {#if MarkdownView}
-                <MarkdownView
-                  doc={activeDoc}
-                  onOpenLink={(href: string) => void openSafeExternalLink(href)}
-                  onEdit={() => void switchToWriteFromReading()}
-                />
-              {:else if markdownError}
-                <div class="stage-message">
-                  <Icon name="alert-triangle" size={22} />
-                  <p>阅读视图载入失败</p>
-                  <span>{markdownError}</span>
-                </div>
-              {:else}
-                <div class="stage-message">
-                  <span class="spinner" aria-hidden="true"></span>
-                  <p>正在载入阅读视图…</p>
-                </div>
-              {/if}
+            {#if !app.focusMode}
+              <StatusBar />
+            {/if}
+          {:else}
+            <div class="welcome-host">
+              <Welcome />
             </div>
           {/if}
-        </div>
+        </main>
 
-        {#if !app.focusMode}
-          <StatusBar />
-        {/if}
-      {:else}
-        <div class="welcome-host">
-          <Welcome />
-        </div>
-      {/if}
-    </main>
-
-    {#if !app.focusMode && app.preferences.aiOpen && activeDoc}
-      {#if AiPanel}
-        <AiPanel />
-      {:else}
-        <aside class="ai-placeholder" aria-label="写作助手载入中">
-          {#if aiError}
-            <Icon name="alert-triangle" size={20} />
-            <p>助手面板载入失败</p>
-            <span>{aiError}</span>
+        {#if !app.focusMode && app.preferences.aiOpen && activeDoc}
+          {#if AiPanel}
+            <AiPanel />
           {:else}
-            <span class="spinner" aria-hidden="true"></span>
-            <p>正在载入 AI 助手…</p>
+            <aside class="ai-placeholder" aria-label="写作助手载入中">
+              {#if aiError}
+                <Icon name="alert-triangle" size={20} />
+                <p>助手面板载入失败</p>
+                <span>{aiError}</span>
+              {:else}
+                <span class="spinner" aria-hidden="true"></span>
+                <p>正在载入 AI 助手…</p>
+              {/if}
+            </aside>
           {/if}
-        </aside>
-      {/if}
-    {/if}
+        {/if}
+      </div>
+    </div>
   </div>
 
   {#if !booted}
     <div class="boot-screen" data-tauri-drag-region role="status" aria-live="polite">
       <div class="boot-inner" data-tauri-drag-region>
-        <div class="boot-mark" data-tauri-drag-region>lorune</div>
+        <div class="boot-mark" data-tauri-drag-region>
+          <BrandMark size={32} />
+          <span>lorune</span>
+        </div>
         <p class="boot-status"><span class="spinner" aria-hidden="true"></span> 正在载入工作区…</p>
       </div>
     </div>
@@ -519,6 +529,30 @@
     overflow: hidden;
     background: var(--bg);
     color: var(--text);
+    --titlebar-safe-inline: 10px;
+    --titlebar-safe-top: 0px;
+  }
+
+  .app-shell.mac {
+    --titlebar-safe-inline: 84px;
+    --titlebar-safe-top: 28px;
+  }
+
+  .app-body {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .main-column {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .work-area {
@@ -653,7 +687,7 @@
     justify-content: space-between;
     flex: none;
     height: 44px;
-    padding: 0 14px 0 84px;
+    padding: 0 14px 0 var(--titlebar-safe-inline, 84px);
     gap: 18px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-elev);
@@ -742,11 +776,12 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 9px;
     color: var(--text-strong);
     font-family: var(--font-ui);
-    font-size: 26px;
+    font-size: 22px;
     font-weight: 600;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.02em;
     line-height: 1.2;
   }
 

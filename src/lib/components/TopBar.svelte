@@ -5,6 +5,7 @@
   import { editorRegistry } from '../editor/registry';
   import { formatActiveDocument } from '../actions';
   import Icon from './Icon.svelte';
+  import BrandMark from './BrandMark.svelte';
 
   const mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
@@ -39,20 +40,23 @@
   }
 </script>
 
-<header class="topbar" data-tauri-drag-region>
-  <div class="brand-zone">
-    <button
-      class="icon-btn sidebar-toggle"
-      type="button"
-      title={toolsTitle(app.preferences.sidebarOpen ? '收起文件栏' : '展开文件栏', `${mod}B`)}
-      aria-label={app.preferences.sidebarOpen ? '收起文件栏' : '展开文件栏'}
-      aria-pressed={app.preferences.sidebarOpen}
-      onclick={() => app.toggleSidebar()}
-    >
-      <Icon name="sidebar" size={16} />
-    </button>
-    <span class="brand-name" aria-label="lorune">lorune</span>
-  </div>
+<header class="topbar" class:with-sidebar={app.preferences.sidebarOpen} data-tauri-drag-region>
+  {#if !app.preferences.sidebarOpen}
+    <div class="topbar-leading">
+      <button
+        class="icon-btn sidebar-toggle"
+        type="button"
+        title={toolsTitle('展开文件栏', `${mod}B`)}
+        aria-label="展开文件栏"
+        aria-pressed={app.preferences.sidebarOpen}
+        onclick={() => app.toggleSidebar()}
+      >
+        <Icon name="sidebar" size={16} />
+      </button>
+      <BrandMark size={26} />
+      <span class="brand-name">lorune</span>
+    </div>
+  {/if}
 
   <div class="tab-strip" role="tablist" aria-label="打开的文档">
     {#each app.docs as doc (doc.id)}
@@ -176,7 +180,7 @@
     align-items: center;
     height: var(--topbar-h);
     flex: none;
-    padding-left: 84px;
+    padding-left: 10px;
     padding-right: 10px;
     gap: 8px;
     border-bottom: 1px solid var(--border);
@@ -184,12 +188,15 @@
     user-select: none;
   }
 
-  .brand-zone {
+  .topbar:not(.with-sidebar) {
+    padding-left: var(--titlebar-safe-inline, 10px);
+  }
+
+  .topbar-leading {
     display: flex;
     align-items: center;
     flex: none;
-    gap: 5px;
-    min-width: 128px;
+    gap: 6px;
   }
 
   .sidebar-toggle {
@@ -198,11 +205,10 @@
   }
 
   .brand-name {
-    margin-left: 1px;
     color: var(--text-strong);
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 650;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.025em;
     white-space: nowrap;
   }
 
@@ -450,22 +456,8 @@
       padding: 0 6px;
     }
 
-    .brand-zone {
-      min-width: 111px;
-    }
-
     .tab {
       flex-basis: 142px;
-    }
-  }
-
-  @media (max-width: 980px) {
-    .brand-name {
-      display: none;
-    }
-
-    .brand-zone {
-      min-width: 72px;
     }
   }
 </style>

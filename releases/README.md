@@ -1,11 +1,19 @@
 # lorune v0.2.0 本地构建
 
-本目录包含 2026-12-23 在 Apple Silicon Mac（macOS 26.2）上完成品牌统一并重建的客户端（v0.2：文件监听、完整文件管理、本地图片与高级 Markdown）：
+本目录包含两份**未签名**的本地构建，均为 v0.2.0，但构建日期与界面版本不同：
 
-- `lorune-0.2.0-macos-arm64.zip`：推荐用于本机试用的压缩包（**7.10 MiB**，7,449,239 字节；校验和见 `SHA256SUMS`）。
-- `macos-arm64/lorune.app`：未压缩的应用包（17.05 MiB）。
+- **Windows x64（2026-12-24，新标识版）**：`lorune-0.2.0-windows-x64-setup.exe`，NSIS 安装包，**5.67 MiB**（5,949,362 字节，SHA-256 见 `SHA256SUMS`）。由包含 [08 白底黑字标识与侧栏落位](../docs/08-白底黑字标识与侧栏落位.md) 改动的工作树构建，已在 Windows 11 x64 上完成静默安装 → 启动 → 静默卸载验证，详见 [09 Windows 安装包构建与验证](../docs/09-Windows安装包构建与验证.md)。
+- **macOS arm64（2026-12-23，旧标识版）**：`lorune-0.2.0-macos-arm64.zip`（**7.10 MiB**，7,449,239 字节；校验和见 `SHA256SUMS`）是推荐用于本机试用的压缩包；`macos-arm64/lorune.app` 是未压缩的应用包（17.05 MiB）。**该包尚未包含 2026-12-24 的白底黑字标识与侧栏落位**；若需要新界面，请在 macOS 上从当前源码重新构建。
 
-## 打开方式
+## 使用 Windows 安装包
+
+1. 在 Windows x64 上运行 `lorune-0.2.0-windows-x64-setup.exe`（本次验证使用 `/S` 静默安装，退出码 0；未点击交互式安装向导）。
+2. 默认按当前用户安装到 `%LOCALAPPDATA%\lorune`，并在开始菜单与桌面创建 `lorune.lnk`。无需管理员；运行需要系统的 Edge WebView2 Runtime（本机为 159.0.4402.78）。
+3. 启动：开始菜单/桌面快捷方式，或 `%LOCALAPPDATA%\lorune\lorune.exe`。卸载：设置 → 应用 → lorune，或运行 `%LOCALAPPDATA%\lorune\uninstall.exe`。已验证 `/S` 静默卸载并清理安装目录、快捷方式与 HKCU 卸载项。
+4. 安装包**未签名**；其他机器可能触发 SmartScreen/UAC 提示。没有 MSI 或自动更新。
+5. 原始记录与边界见 [`benchmarks/windows-release-install-smoke-20261224.txt`](../benchmarks/windows-release-install-smoke-20261224.txt)、[`benchmarks/windows-release-build-20261224.txt`](../benchmarks/windows-release-build-20261224.txt) 和 [09](../docs/09-Windows安装包构建与验证.md)。
+
+## 打开方式（macOS）
 
 1. 解压 **整个** `.app`，不要只拖出里面的可执行文件。zip 可用系统“归档实用工具”或 `ditto -x -k` 解压。
 2. 首次打开若被 Gatekeeper 拦截：在 Finder 中右键应用 →「打开」，再确认；或到「系统设置 → 隐私与安全性」中选择仍要打开。
@@ -14,12 +22,13 @@
 
 ## 重要限制
 
-- **仅 macOS arm64**（Apple Silicon），在本机 macOS 26.2 上构建；未在旧版 macOS、Intel Mac、Windows 或 Linux 验证，也没有这些平台的安装包。
-- **未签名、未公证**。这是本地开发发布物，不是面向公开分发的正式版本。
+- **平台与签名**：macOS 包仅支持 Apple Silicon（macOS arm64），2026-12-23 在本机 macOS 26.2 构造，未在旧版 macOS、Intel Mac 验证；Windows 包仅 Windows x64，2026-12-24 只在 Windows 11 26H2 x64 上验证，未在 Windows 10 或 Windows on ARM 验证。没有 Linux 安装包。两版均**未签名、未公证**，是本地开发发布物，不是面向公开分发的正式版本。
+- **Windows 安装包边界**：已完成静默安装、安装版欢迎页窗口与静默卸载 smoke；没有点击交互式安装向导，也没有在安装版里自动化打开/编辑/保存文件或走 AI 流程，亦未做 Windows 内存/启动采样。SmartScreen 可能提示。详见 [09](../docs/09-Windows安装包构建与验证.md)。
+- **macOS 包是旧标识版**：`lorune-0.2.0-macos-arm64.zip` 为 2026-12-23 品牌统一版，未包含 2026-12-24 的白底黑字标识与侧栏落位；新标识的 macOS 包需在 macOS 上重打。
 - 没有真实 AI 服务 Key 联调记录。AI 设置、流式协议和“先 diff 后应用”流程已实现；Rust 已用本机回环 HTTP 验证 OpenAI/Anthropic 基本协议，前端有 27 项提案规则/审批状态测试，但首次使用请以你的服务商实际返回为准。详见 `docs/04-AI链路验证与安全说明.md`。
-- 没有在原生窗口内完成自动点击验证。`design/screenshots/` 的截图与文件管理 E2E 来自镜像前端 + 模拟命令层的浏览器 QA；发布应用只做了进程级启动 smoke。Rust 命令层另有真实文件系统与 Tauri IPC 分发测试。
-- 内存口径：2026-12-23 品牌统一版 release 空载 5 秒单次采样，主进程与 3 个 WebKit 辅助进程 RSS 合计约 **208.0 MiB**（未去重共享页，不是首帧时间；主进程 95 ms 可见，首个 WebKit helper 331 ms 可见）；此前四次为 237.7 / 250.4 / 205.8 / 203.7 MiB。系统 WebView 是内存主要来源；若需要 100 MiB 以内的超轻量编辑器，这个技术路线的实际占用不达标。详见 `docs/03-质量验证与性能报告.md`。
-- 自动化验证状态（2026-12-23）：前端 **47 项**测试（5 个文件）、Rust **29 项**测试通过，`svelte-check` 0 errors / 0 warnings；**9 张**界面截图见 `design/screenshots/`，文件管理 Playwright E2E 通过（7 条检查、0 页面错误）。这些仍不是原生窗口交互自动化。品牌统一细节见 `docs/07-品牌统一为lorune.md`。
+- 没有在原生窗口内完成自动点击验证。`design/screenshots/` 的截图与文件管理 E2E 来自镜像前端 + 模拟命令层的浏览器 QA；macOS 发布应用只做了进程级启动 smoke，Windows 安装版另做了欢迎页窗口、品牌侧栏与安装/卸载 smoke（见 09）。Rust 命令层另有真实文件系统与 Tauri IPC 分发测试。
+- 内存口径：2026-12-23 品牌统一版 macOS release 空载 5 秒单次采样，主进程与 3 个 WebKit 辅助进程 RSS 合计约 **208.0 MiB**（未去重共享页，不是首帧时间；主进程 95 ms 可见，首个 WebKit helper 331 ms 可见）；此前四次为 237.7 / 250.4 / 205.8 / 203.7 MiB。系统 WebView 是内存主要来源；若需要 100 MiB 以内的超轻量编辑器，这个技术路线的实际占用不达标。Windows 未做同类采样。详见 `docs/03-质量验证与性能报告.md`。
+- 自动化验证状态（2026-12-24）：前端 **47 项**测试（5 个文件）、Windows `cargo test` **28 项**通过（1 项 Unix-only 未编译；macOS 29 项为 2026-12-23 结果）、`svelte-check` 0 errors / 0 warnings；**11 张**界面截图见 `design/screenshots/`，文件管理 Playwright E2E 7 条检查通过（0 页面错误），Windows 安装包静默安装/启动/卸载 smoke 通过。它们仍不是原生窗口完整交互自动化。品牌统一细节见 `docs/07-品牌统一为lorune.md`，白底黑字标识见 `docs/08-白底黑字标识与侧栏落位.md`，Windows 安装包见 `docs/09-Windows安装包构建与验证.md`。
 
 ## 从源码验证与重建
 
@@ -28,6 +37,8 @@ npm install
 npm run check && npm test
 (cd src-tauri && cargo test)
 (cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings)
+
+# macOS arm64 应用包（需 macOS + Xcode Command Line Tools）
 npm run tauri build -- --bundles app --no-sign
 
 # 浏览器 UI QA（需要先 npm run preview -- --host 127.0.0.1 --port 4173）
@@ -35,4 +46,13 @@ node scripts/capture_ui.mjs
 node scripts/test_file_management_ui.mjs
 ```
 
-完整的测试、构建日志、前端体积和进程 smoke 原始记录在仓库根目录的 `benchmarks/`；验证报告在 `docs/03-质量验证与性能报告.md`，品牌统一说明见 `docs/07-品牌统一为lorune.md`，上一轮功能说明见 `docs/06-文件系统与高级Markdown增强.md`。
+Windows x64 的 NSIS 安装包（需 Windows、Rust、VS Build Tools 2022 与 WebView2 Runtime）：
+
+```powershell
+# 若直连 GitHub 下载 NSIS 工具失败，可只给下载加镜像（本次使用；Tauri 会校验哈希）
+$env:TAURI_BUNDLER_TOOLS_GITHUB_MIRROR_TEMPLATE = 'https://gh-proxy.com/https://github.com/<owner>/<repo>/releases/download/<version>/<asset>'
+npm run tauri -- build --bundles nsis --no-sign
+# 产物：src-tauri\target\release\bundle\nsis\lorune_0.2.0_x64-setup.exe
+```
+
+完整的测试、构建日志、前端体积和进程 smoke 原始记录在仓库根目录的 `benchmarks/`；验证报告在 `docs/03-质量验证与性能报告.md`，品牌统一说明见 `docs/07-品牌统一为lorune.md`，白底黑字标识见 `docs/08-白底黑字标识与侧栏落位.md`，Windows 安装包说明见 `docs/09-Windows安装包构建与验证.md`，上一轮功能说明见 `docs/06-文件系统与高级Markdown增强.md`。

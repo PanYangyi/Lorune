@@ -19,6 +19,7 @@
     ThemeName,
   } from '../types';
   import Icon from './Icon.svelte';
+  import BrandMark from './BrandMark.svelte';
 
   interface ProviderDraft {
     name: string;
@@ -533,6 +534,7 @@
           </section>
 
           <div class="about-line">
+            <BrandMark size={16} />
             <span class="about-mark">lorune</span>
             <span>v0.1.0 · 轻量、离线优先的本地 Markdown 编辑器</span>
           </div>

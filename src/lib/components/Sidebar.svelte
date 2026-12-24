@@ -5,7 +5,10 @@
   import { isPathInsideRoot } from '../utils/paths';
   import type { FileNode, WorkspaceTree } from '../types';
   import Icon from './Icon.svelte';
+  import BrandMark from './BrandMark.svelte';
   import ManageDialog from './ManageDialog.svelte';
+
+  const mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
   interface Row {
     node: FileNode;
@@ -221,6 +224,22 @@
 </script>
 
 <aside class="sidebar" aria-label="工作区文件栏">
+  <div class="brand-bar" data-tauri-drag-region>
+    <div class="brand-lockup">
+      <BrandMark size={36} />
+      <span class="brand-word">lorune</span>
+    </div>
+    <button
+      class="brand-collapse"
+      type="button"
+      title={`收起文件栏（${mod}B）`}
+      aria-label="收起文件栏"
+      onclick={() => app.toggleSidebar()}
+    >
+      <Icon name="sidebar" size={16} />
+    </button>
+  </div>
+
   <div class="sidebar-head">
     <span class="sidebar-title">工作区</span>
     <div class="head-actions">
@@ -493,12 +512,57 @@
     user-select: none;
   }
 
+  .brand-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    gap: 8px;
+    padding: calc(14px + var(--titlebar-safe-top, 0px)) 8px 8px 15px;
+  }
+
+  .brand-lockup {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    gap: 9px;
+    color: var(--text-strong);
+  }
+
+  .brand-word {
+    color: var(--text-strong);
+    font-size: 24px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .brand-collapse {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 5px;
+    color: var(--text-faint);
+    transition:
+      background-color 0.12s ease,
+      color 0.12s ease;
+  }
+
+  .brand-collapse:hover {
+    background: var(--surface-hover);
+    color: var(--text-strong);
+  }
+
   .sidebar-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 16px 10px 9px 16px;
+    padding: 2px 10px 9px 16px;
   }
 
   .sidebar-title {
