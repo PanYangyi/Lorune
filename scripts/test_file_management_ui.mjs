@@ -340,8 +340,15 @@ const groupCount = (name) => page.locator('.group-name').filter({ hasText: name 
 
 try {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await waitFor(page.locator('.cm-editor .cm-content:visible'), '初始编辑器');
+  await waitFor(page.locator('.md-body'), '初始阅读视图');
   await page.waitForTimeout(500);
+  expect((await page.locator('.cm-content:visible').count()) === 0, 'Markdown 默认以阅读态打开');
+  expect(
+    (await page.locator('.view-switch button').nth(1).getAttribute('aria-pressed')) === 'true',
+    '默认选中阅读视图',
+  );
+  await page.locator('.view-switch button').nth(0).click();
+  await waitFor(page.locator('.cm-editor .cm-content:visible'), '切换到写作视图');
   expect((await page.locator('.group-name').allTextContents()).length === 2, '应同时显示两个工作区');
   expect((await groupCount('写作空间')) === 1 && (await groupCount('资料库')) === 1, '两个工作区名称');
   expect((await page.locator('.group .group-path').first().textContent())?.includes(ROOT_A), '根路径可见');
@@ -353,8 +360,9 @@ try {
   await waitFor(page.locator('.tree-row', { hasText: '外部新增.md' }), '监听事件触发的树刷新');
   await page.locator('.tree-row', { hasText: '外部新增.md' }).click();
   await waitFor(page.locator('.tab.active .tab-name', { hasText: '外部新增.md' }), '监听事件后打开新文件');
+  await waitFor(page.locator('.md-body').filter({ hasText: '来自模拟文件监听事件' }), '新打开的文件默认显示阅读视图');
   expect(
-    (await page.locator('.cm-content:visible').innerText()).includes('来自模拟文件监听事件'),
+    (await page.locator('.md-body').innerText()).includes('来自模拟文件监听事件'),
     '监听刷新后可读取新文件内容',
   );
   console.log('✓ workspace-changed 事件触发树刷新，新文件可打开');
@@ -436,7 +444,8 @@ try {
   await page.getByRole('button', { name: '移入废纸篓', exact: true }).click();
   await page.locator('.manage-card').waitFor({ state: 'detached', timeout: 8000 });
   await waitFor(page.locator('.tab.active .tab-name', { hasText: '外部新增.md' }), '删除后切回相邻文档');
-  await waitFor(page.locator('.cm-editor .cm-content:visible'), '删除后回退到初始文档');
+  await waitFor(page.locator('.md-body').filter({ hasText: '来自模拟文件监听事件' }), '删除后回退到相邻文档的阅读视图');
+  expect((await page.locator('.cm-content:visible').count()) === 0, '删除后回退的 Markdown 保持阅读态');
   expect((await page.locator('.tab-name').allTextContents()).every((name) => !name.includes('E2E')), '关闭被删除的标签');
   expect(
     (await page.locator('.tree-row').allTextContents()).every((name) => !name.includes('E2E 重命名')),

@@ -114,6 +114,8 @@ export interface ProviderConfig {
   protocol: Protocol;
   baseUrl: string;
   model: string;
+  /** Model IDs discovered from the provider's model-list endpoint (plus preset defaults). */
+  models?: string[];
   maxTokens?: number | null;
   requiresKey: boolean;
   /** Some OpenAI-compatible models do not implement tool calling. */

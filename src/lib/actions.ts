@@ -1,5 +1,6 @@
 import { chooseWorkspaceFolders, errorMessage, openExternalUrl } from './api';
-import { formatJson, formatMarkdown } from './format';
+import { codeLanguageLabelForFileName, prettierParserForFileName } from './codeLanguages';
+import { formatCodeFile, formatJson, formatMarkdown } from './format';
 import { app } from './state/app.svelte';
 
 /** Additively opens one or more folders; existing roots and open tabs stay put. */
@@ -25,8 +26,9 @@ export async function formatActiveDocument(): Promise<void> {
     app.toast('info', '当前没有打开的文档。');
     return;
   }
-  if (doc.kind === 'text') {
-    app.toast('info', '纯文本无需格式化。');
+  if (doc.kind === 'text' && !prettierParserForFileName(doc.name)) {
+    const label = codeLanguageLabelForFileName(doc.name);
+    app.toast('info', label === '文本' ? '纯文本无需格式化。' : `${label} 暂不支持自动格式化，原文未改动。`);
     return;
   }
   if (doc.conflict) {
@@ -37,7 +39,18 @@ export async function formatActiveDocument(): Promise<void> {
   const before = doc.content;
   let formatted: string;
   try {
-    formatted = doc.kind === 'json' ? formatJson(before) : await formatMarkdown(before);
+    if (doc.kind === 'json') {
+      formatted = formatJson(before);
+    } else if (doc.kind === 'markdown') {
+      formatted = await formatMarkdown(before);
+    } else {
+      const code = await formatCodeFile(before, doc.name);
+      if (code === null) {
+        app.toast('info', `${codeLanguageLabelForFileName(doc.name)} 暂不支持自动格式化，原文未改动。`);
+        return;
+      }
+      formatted = code;
+    }
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     app.toast('error', doc.kind === 'json' ? detail : `格式化失败：${detail}`);

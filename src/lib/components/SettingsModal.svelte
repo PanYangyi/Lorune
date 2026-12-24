@@ -101,7 +101,7 @@
     keyPresent = null;
     keyRemoveArmed = false;
     deleteArmed = false;
-    modelOptions = [];
+    modelOptions = modelOptionsFor(provider);
     addOpen = false;
     draft = provider ? makeDraft(provider) : null;
     if (provider) void probeKey(id);
@@ -215,6 +215,11 @@
       protocol: draft.protocol,
       baseUrl,
       model,
+      ...(modelOptions.length > 0
+        ? { models: [...modelOptions] }
+        : selectedProvider?.models?.length
+          ? { models: [...selectedProvider.models] }
+          : {}),
       maxTokens,
       requiresKey: draft.requiresKey,
       supportsTools: draft.supportsTools,
@@ -289,7 +294,7 @@
         keyInput.trim() || undefined,
       );
       if (result.models.length > 0) {
-        modelOptions = uniqueModelIds(result.models.map((model) => model.id));
+        applyModelCatalog(result.models.map((model) => model.id));
       }
       testResult = {
         ok: result.ok,
@@ -309,10 +314,10 @@
     formError = null;
     try {
       const models = await aiListModels(providerRef(config), keyInput.trim() || undefined);
-      modelOptions = uniqueModelIds(models.map((model) => model.id));
+      const found = applyModelCatalog(models.map((model) => model.id));
       app.toast(
-        modelOptions.length > 0 ? 'success' : 'info',
-        modelOptions.length > 0 ? `已找到 ${modelOptions.length} 个可用模型` : '接口返回了空模型列表，可手动填写模型名。',
+        found.length > 0 ? 'success' : 'info',
+        found.length > 0 ? `已找到 ${found.length} 个可用模型` : '接口返回了空模型列表，可手动填写模型名。',
       );
     } catch (error) {
       formError = `获取模型失败：${errorMessage(error)}`;
@@ -323,6 +328,29 @@
 
   function uniqueModelIds(ids: string[]): string[] {
     return [...new Set(ids.filter((id) => id.trim()).map((id) => id.trim()))].sort((a, b) => a.localeCompare(b));
+  }
+
+  /** Preset defaults are shown until a real /models response replaces them. */
+  function modelOptionsFor(provider: ProviderConfig | null): string[] {
+    if (!provider) return [];
+    const preset = PROVIDER_PRESETS.find((item) => item.key === provider.preset)?.models ?? [];
+    const models = provider.models?.length ? provider.models : preset;
+    return uniqueModelIds([...models, provider.model]);
+  }
+
+  function applyModelCatalog(ids: string[]): string[] {
+    const next = uniqueModelIds(ids);
+    if (next.length > 0) {
+      modelOptions = next;
+      ai.rememberModels(chosenId, next);
+    }
+    return next;
+  }
+
+  function chooseModel(id: string): void {
+    if (!draft) return;
+    draft.model = id;
+    formError = null;
   }
 
   async function deleteSelected(): Promise<void> {
@@ -687,6 +715,38 @@
                   <Icon name={testResult.ok ? 'check-circle' : 'alert-triangle'} size={14} />
                   <span>{testResult.message}</span>
                 </div>
+              {/if}
+
+              {#if modelOptions.length > 0}
+                <div class="model-catalog" aria-label="可用模型">
+                  <div class="model-catalog-head">
+                    <span class="model-catalog-title">
+                      可用模型
+                      <span class="model-catalog-count">{modelOptions.length}</span>
+                    </span>
+                    <span class="field-hint">点击即可选用；也可以在「模型」中直接填写其它 ID。</span>
+                  </div>
+                  <div class="model-catalog-list" role="listbox" aria-label="可用模型">
+                    {#each modelOptions as modelId (modelId)}
+                      <button
+                        type="button"
+                        class="model-catalog-item"
+                        class:selected={draft.model.trim() === modelId}
+                        role="option"
+                        aria-selected={draft.model.trim() === modelId}
+                        onclick={() => chooseModel(modelId)}
+                      >
+                        <span class="model-catalog-check" aria-hidden="true">
+                          {#if draft.model.trim() === modelId}<Icon name="check" size={11} />{/if}
+                        </span>
+                        <span class="model-catalog-name">{modelId}</span>
+                        {#if draft.model.trim() === modelId}<span class="model-catalog-now">当前</span>{/if}
+                      </button>
+                    {/each}
+                  </div>
+                </div>
+              {:else}
+                <p class="model-catalog-empty">点「获取模型」后，可用模型会列在这里；也可以直接填写模型 ID。</p>
               {/if}
 
               <div class="toggle-list">
@@ -1764,6 +1824,124 @@
     flex: 1;
     padding-inline: 5px;
     white-space: nowrap;
+  }
+
+  .model-catalog {
+    margin-bottom: 13px;
+    padding: 10px 11px 9px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--surface) 70%, transparent);
+  }
+
+  .model-catalog-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 7px;
+  }
+
+  .model-catalog-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    color: var(--text);
+    font-size: 10.5px;
+    font-weight: 600;
+  }
+
+  .model-catalog-count {
+    min-width: 16px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: 9px;
+    font-weight: 650;
+    text-align: center;
+  }
+
+  .model-catalog-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 5px;
+    max-height: 142px;
+    overflow: auto;
+  }
+
+  .model-catalog-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    min-height: 30px;
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 11px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .model-catalog-item:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .model-catalog-item.selected {
+    border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-weight: 600;
+  }
+
+  .model-catalog-check {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 50%;
+    color: var(--accent-strong);
+  }
+
+  .model-catalog-item.selected .model-catalog-check {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--bg);
+  }
+
+  .model-catalog-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 1.4;
+  }
+
+  .model-catalog-now {
+    flex: none;
+    margin-left: auto;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--accent-strong);
+    font-size: 9px;
+    font-weight: 600;
+  }
+
+  .model-catalog-empty {
+    margin: -3px 0 13px;
+    color: var(--text-faint);
+    font-size: 9.5px;
+    line-height: 1.55;
   }
 
   .toggle-list {

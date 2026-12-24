@@ -59,9 +59,9 @@ md.use(katexPlugin, {
   enableFencedBlocks: true,
 });
 
-// Images are intentionally not fetched: a document should never be able to
-// disclose that it was opened (or the user's IP) by reaching a remote host.
-// The placeholder keeps the alt text and address visible without any request.
+// Images start as inert placeholders. MarkdownView hydrates relative/local
+// images through the workspace-scoped backend, and http(s)/data URLs directly
+// in the webview (with no referrer and native lazy loading).
 md.renderer.rules.image = (tokens, idx, _options, _env, _self) => {
   const token = tokens[idx];
   const alt = md.utils.escapeHtml(String(token.content || '图片'));

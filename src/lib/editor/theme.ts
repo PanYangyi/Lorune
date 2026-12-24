@@ -63,6 +63,14 @@ export const editorBaseTheme = EditorView.theme(
       fontSize: '0.78em',
     },
     '.cm-lineNumbers .cm-gutterElement': { padding: '0 10px 0 0' },
+    '.cm-foldGutter .cm-gutterElement': {
+      padding: '0 3px 0 0',
+      color: 'var(--text-faint)',
+      cursor: 'pointer',
+      userSelect: 'none',
+    },
+    '.cm-foldGutter .cm-gutterElement:hover': { color: 'var(--text-strong)' },
+    '.cm-foldPlaceholder:hover': { color: 'var(--text)' },
     '.cm-panels': {
       backgroundColor: 'var(--surface-raised)',
       color: 'var(--text)',

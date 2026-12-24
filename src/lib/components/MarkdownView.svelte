@@ -52,18 +52,93 @@
 
   function showImageError(element: HTMLElement, message: string): void {
     const detail = element.querySelector<HTMLElement>('.md-image-copy small');
-    if (detail) detail.textContent = message;
+    if (detail) {
+      detail.textContent = message;
+    } else {
+      const badge = document.createElement('span');
+      badge.className = 'md-image-badge';
+      badge.textContent = '图';
+      const copy = document.createElement('span');
+      copy.className = 'md-image-copy';
+      const heading = document.createElement('strong');
+      heading.textContent = element.dataset.alt || '图片';
+      const small = document.createElement('small');
+      small.textContent = message;
+      copy.append(heading, small);
+      element.replaceChildren(badge, copy);
+      element.classList.remove('md-image-resolved');
+    }
     element.classList.add('md-image-error');
     element.setAttribute('data-image-state', 'error');
+  }
+
+  function isDirectImageSource(src: string): boolean {
+    return /^(?:https?:)?\/\//i.test(src) || /^data:image\//i.test(src);
+  }
+
+  function localPathFromFileUrl(raw: string): string | null {
+    try {
+      const url = new URL(raw);
+      if (url.protocol !== 'file:') return null;
+      const pathname = decodeURIComponent(url.pathname);
+      if (url.host && url.host !== 'localhost') {
+        return `\\\\${url.host}${pathname.replace(/\//g, '\\')}`;
+      }
+      if (/^\/[A-Za-z]:\//.test(pathname)) return pathname.slice(1).replace(/\//g, '\\');
+      if (/^[A-Za-z]:\//.test(pathname)) return pathname.replace(/\//g, '\\');
+      return pathname;
+    } catch {
+      return null;
+    }
+  }
+
+  function showRemoteImage(element: HTMLElement, src: string, alt: string, title: string): void {
+    const image = document.createElement('img');
+    image.alt = alt || title || '图片';
+    if (title) image.title = title;
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.draggable = false;
+    // Never send the document's file path or the app origin as a referrer.
+    image.referrerPolicy = 'no-referrer';
+    image.addEventListener('load', () => {
+      if (element.isConnected) element.setAttribute('data-image-state', 'done');
+    });
+    image.addEventListener('error', () => {
+      if (element.isConnected) showImageError(element, '图片加载失败，请检查地址或网络');
+    });
+    image.src = src;
+    const caption = document.createElement('span');
+    caption.className = 'md-image-caption';
+    caption.textContent = alt || title || '图片';
+    element.replaceChildren(image, caption);
+    element.classList.add('md-image-resolved');
+    element.setAttribute('data-image-state', 'loading');
   }
 
   async function hydrateImages(generation: number, path: string, root: HTMLElement): Promise<void> {
     const elements = Array.from(root.querySelectorAll<HTMLElement>('[data-md-image]'));
     await Promise.all(
       elements.map(async (element) => {
-        const src = element.dataset.src ?? '';
+        const rawSrc = (element.dataset.src ?? '').trim();
         const alt = element.dataset.alt ?? '';
+        const title = element.dataset.title ?? '';
         element.setAttribute('data-image-state', 'loading');
+        // Remote images are loaded directly by the webview. No referrer, lazy
+        // decoding and an explicit http(s) allow-list keep this predictable.
+        if (isDirectImageSource(rawSrc)) {
+          showRemoteImage(element, rawSrc, alt, title);
+          return;
+        }
+        let src = rawSrc;
+        if (/^file:\/\//i.test(rawSrc)) {
+          const localPath = localPathFromFileUrl(rawSrc);
+          if (!localPath) {
+            showImageError(element, '无法解析这个本地图片地址');
+            return;
+          }
+          src = localPath;
+        }
         try {
           const dataUrl = await readLocalImage(path, src);
           if (generation !== renderGeneration || !element.isConnected) return;
@@ -73,7 +148,7 @@
           const parsed = parseApiError(error);
           const message =
             parsed.code === 'REMOTE_IMAGE_BLOCKED'
-              ? '外部图片不会自动加载，保护你的隐私'
+              ? '仅支持本地图片、http(s) 或 data 图片地址'
               : parsed.message;
           showImageError(element, message);
         }

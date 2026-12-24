@@ -109,6 +109,7 @@ export function providerFromPreset(preset: ProviderPreset): ProviderConfig {
     protocol: preset.protocol,
     baseUrl: preset.baseUrl,
     model: preset.model,
+    models: [...preset.models],
     maxTokens: preset.maxTokens ?? null,
     requiresKey: preset.requiresKey,
     supportsTools: true,
@@ -125,6 +126,7 @@ export function defaultProviders(): ProviderConfig[] {
       protocol: preset.protocol,
       baseUrl: preset.baseUrl,
       model: preset.model,
+      models: [...preset.models],
       maxTokens: preset.maxTokens ?? null,
       requiresKey: true,
       supportsTools: true,
@@ -151,12 +153,16 @@ function parseProvider(raw: unknown): ProviderConfig | null {
     numericMax !== null && Number.isFinite(numericMax) && numericMax >= 1 && numericMax <= 100000
       ? Math.round(numericMax)
       : null;
+  const models = Array.isArray(item.models)
+    ? [...new Set(item.models.filter((id): id is string => typeof id === 'string').map((id) => id.trim()).filter(Boolean))].slice(0, 200)
+    : undefined;
   return {
     id: item.id.trim(),
     name: item.name.trim() || '未命名配置',
     protocol,
     baseUrl: item.baseUrl.trim(),
     model: item.model.trim(),
+    ...(models && models.length > 0 ? { models } : {}),
     maxTokens,
     requiresKey: typeof item.requiresKey === 'boolean' ? item.requiresKey : true,
     supportsTools: typeof item.supportsTools === 'boolean' ? item.supportsTools : true,
@@ -236,6 +242,31 @@ class AiState {
     } catch {
       // Ignore storage failures; the selection is still active for this session.
     }
+  }
+
+  /** Switches the model used by the active provider without changing services. */
+  setActiveModel(model: string): void {
+    const provider = this.activeProvider;
+    const next = model.trim();
+    if (!provider || !next || provider.model === next) return;
+    provider.model = next;
+    this.persistProviders();
+  }
+
+  /** Remembers a discovered model list so the picker survives closing settings. */
+  rememberModels(id: string, models: string[]): void {
+    const provider = this.providerById(id);
+    if (!provider) return;
+    const clean = [
+      ...new Set(
+        models
+          .map((item) => item.trim())
+          .filter(Boolean),
+      ),
+    ].slice(0, 200);
+    if (clean.length === 0) return;
+    provider.models = clean;
+    this.persistProviders();
   }
 
   notifyKeysChanged(): void {

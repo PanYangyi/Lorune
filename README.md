@@ -25,14 +25,15 @@ lorune 直接打开你已有的本地文件夹，而不是把内容导入另一�
 
 ### 写作与阅读
 
-- **写作视图**：CodeMirror 6，Markdown/JSON 语法高亮、撤销/重做、查找替换、当前行高亮。
+- **写作视图**：CodeMirror 6，Markdown/JSON 与 30 多种代码文件语法高亮；代码文件可按行号旁的 `▾/▸` 折叠代码块；撤销/重做、查找替换、当前行高亮。
 - **阅读视图**：markdown-it + highlight.js + DOMPurify，支持标题、列表、表格、引用、代码块、任务列表、脚注、KaTeX 数学公式与 Mermaid 图表。
-- **本地图片**：按需读取文档相对路径引用的本地图片，支持 PNG、JPEG、GIF、WebP、AVIF、BMP、ICO、SVG，单张不超过 25 MB；图片必须位于已打开的工作区内。
+- **图片**：本地相对路径图片经工作区围栏按需读取（PNG、JPEG、GIF、WebP、AVIF、BMP、ICO、SVG，单张不超过 25 MB）；`http(s)`、协议相对 URL 与 `data:image` 图片直接渲染（`no-referrer`、懒加载）。仅支持 Markdown 图片语法，原始 HTML 仍不渲染。
+- **默认阅读态**：打开已有 Markdown 文档、切换标签或启动恢复时默认进入阅读视图；新建 Markdown 文件后进入写作视图；非 Markdown 文件直接进入写作视图，顶栏「写作 / 阅读」与 `⌘/Ctrl+E` 随时切换。
 - 浅色、深色、跟随系统三套主题；可调正文字号（14–24 px）与正文宽度。
 - 专注模式可隐藏文件栏、标签栏和状态栏，只保留文档与轻量退出入口。
-- JSON 一键整理（2 空格缩进）；Markdown 一键整理使用 Prettier，按需加载。
+- 一键整理：JSON（2 空格缩进）；Markdown 与 JS/TS/JSX/TSX/CSS/SCSS/Less/HTML/Vue 使用 Prettier；SQL 使用 sql-formatter（MySQL 方言）——均按需加载。其它代码语言可高亮与折叠，暂不自动格式化。
 - 停止输入 800 ms 后自动保存，也可随时使用 `⌘/Ctrl+S` 手动保存。
-- 外部链接仅允许 `http`、`https`、`mailto`，由系统浏览器打开；原始 HTML 和远程图片不会自动渲染，降低攻击面并避免意外网络访问。
+- 外部链接仅允许 `http`、`https`、`mailto`，由系统浏览器打开；原始 HTML 不会渲染。远程图片按用户要求直接加载，请只打开可信文档。
 
 ### 文件管理与安全
 
@@ -46,6 +47,7 @@ lorune 直接打开你已有的本地文件夹，而不是把内容导入另一�
 ### 可选 AI 助手
 
 - 支持 DeepSeek、OpenAI、Anthropic Claude、Ollama 本地模型及自定义 OpenAI 兼容端点；不配置 API Key 时不影响编辑器其他功能。
+- 设置 → AI 服务可通过「获取模型」/「测试连接」取得并展示**可见的模型列表**，点击即可选用；AI 助手面板也有模型下拉，切换后立即保存；仍可手动填写模型 ID。
 - API Key 保存在操作系统钥匙串（macOS Keychain、Windows Credential Manager、Linux Secret Service），不会写入项目文件或 `localStorage`，界面也只显示“已配置”。
 - Rust 后端直接向用户配置的端点发起流式请求，支持 OpenAI 与 Anthropic 两种协议，不经过 lorune 的中转服务器。
 - 改稿模式中，模型只能通过 `propose_edits` 工具提出修改；每条修改先在本地生成 diff，用户确认后才写入编辑缓冲区，并可一次撤销。问答模式不提供写工具。
@@ -57,7 +59,7 @@ lorune 直接打开你已有的本地文件夹，而不是把内容导入另一�
 | :---: | :---: |
 | ![深色阅读视图](design/screenshots/04-reading-dark.png) | ![高级排版](design/screenshots/07-advanced-light.png) |
 
-全部 11 张截图位于 [`design/screenshots/`](design/screenshots/)：欢迎页、写作/阅读、设置、AI 助手、新建文件、多根工作区、Mermaid、高级排版，以及侧栏折叠态和专注态。截图由 [`scripts/capture_ui.mjs`](scripts/capture_ui.mjs) 对真实前端与模拟 Tauri 命令层生成，是可复现的界面 QA，不代表原生窗口自动化测试结果。
+全部 13 张截图位于 [`design/screenshots/`](design/screenshots/)：欢迎页、写作/阅读、设置、AI 助手、新建文件、多根工作区、Mermaid、高级排版、侧栏折叠态、专注态、深色写作态与 TypeScript 代码文件。截图由 [`scripts/capture_ui.mjs`](scripts/capture_ui.mjs) 对真实前端与模拟 Tauri 命令层生成，是可复现的界面 QA，不代表原生窗口自动化测试结果。
 
 ## 技术架构
 
@@ -65,9 +67,9 @@ lorune 直接打开你已有的本地文件夹，而不是把内容导入另一�
 | --- | --- | --- |
 | 桌面壳 | Tauri 2 + Rust | 原生窗口、文件 IO、事件、系统钥匙串；使用系统 WebView，不捆绑 Chromium |
 | 前端 | Svelte 5（runes）+ TypeScript + Vite 8 | 界面、应用状态、懒加载 |
-| 编辑器 | CodeMirror 6 | Markdown/JSON 编辑、查找替换、撤销重做 |
+| 编辑器 | CodeMirror 6 | Markdown/JSON/代码文件编辑、语法高亮与代码折叠、查找替换、撤销重做 |
 | 阅读与渲染 | markdown-it、highlight.js、DOMPurify、KaTeX、Mermaid | 渲染、高亮、清洗；公式与图表按需加载 |
-| 格式化 | JSON 原生实现；Prettier | Markdown 与代码块格式化，动态 import |
+| 格式化 | JSON 原生实现；Prettier；sql-formatter | Markdown 与代码块格式化、SQL 关键字整理，动态 import |
 | 状态与持久化 | Svelte runes；原始文件 + 系统钥匙串 + 少量 `localStorage` | 无数据库、无专有文档格式 |
 | AI | Rust `reqwest` + SSE/流式解析 + 工具调用 | 密钥留在后端，模型只能提议修改，用户最终批准 |
 
@@ -90,14 +92,14 @@ Rust 后端
 
 ### 使用 Windows 安装包（2026-12-24 新标识版）
 
-- 下载 [`releases/lorune-0.2.0-windows-x64-setup.exe`](releases/lorune-0.2.0-windows-x64-setup.exe)（5.67 MiB），在 Windows x64 上运行安装（已在 Windows 11 x64 验证）。安装包**未签名**，SmartScreen 可能提示；请在确认来源后选择仍要运行。
-- 默认按当前用户安装到 `%LOCALAPPDATA%\lorune`，创建开始菜单和桌面快捷方式；卸载可用「设置 → 应用 → lorune」或运行 `%LOCALAPPDATA%\lorune\uninstall.exe`。运行需要 Edge WebView2 Runtime（多数 Windows 11 已自带）。
-- 已完成的验证：静默安装、安装版启动（欢迎页/侧栏品牌）与静默卸载，卸载后的目录、快捷方式与卸载项清理见 [09-Windows安装包构建与验证.md](docs/09-Windows安装包构建与验证.md)。未做交互式安装向导、Windows 10/ARM64 或安装版完整文件流程验证。
+- 下载 [`releases/lorune-0.2.0-windows-x64-setup.exe`](releases/lorune-0.2.0-windows-x64-setup.exe)（**5.89 MiB**，SHA-256 见 `releases/SHA256SUMS`），在 Windows x64 上运行安装（已在 Windows 11 x64 验证）。安装包**未签名**，SmartScreen 可能提示；请在确认来源后选择仍要运行。
+- 默认按当前用户安装到 `%LOCALAPPDATA%\lorune` 并创建开始菜单/桌面快捷方式；若之前安装时选过目录，会沿用上次位置（本轮验证目录为 `D:\软件安装\安装目录\lorune`）。卸载可用「设置 → 应用 → lorune」或运行对应目录下的 `uninstall.exe`。运行需要 Edge WebView2 Runtime（多数 Windows 11 已自带）。
+- 已完成的验证：新版安装包静默安装、安装版启动、**默认阅读态**、切到写作态后正文可见（2026-12-24，见 [10-编辑体验与模型列表修复.md](docs/10-编辑体验与模型列表修复.md)）；上一版的欢迎页/侧栏品牌、静默卸载见 [09-Windows安装包构建与验证.md](docs/09-Windows安装包构建与验证.md)。未做交互式安装向导、Windows 10/ARM64 或安装版完整文件流程验证。
 - 可选示例：把 [`examples/示例工作区`](examples/示例工作区) 与 [`examples/资料库`](examples/资料库) 一起添加，打开《欢迎回来.md》或《高级排版.md》。
 
 ### 使用 macOS 安装包
 
-- 下载 [`releases/lorune-0.2.0-macos-arm64.zip`](releases/lorune-0.2.0-macos-arm64.zip)（7.10 MiB），解压后打开 `lorune.app`。该包是 **2026-12-23 构建**，尚未包含 2026-12-24 的白底黑字标识与侧栏落位；新标识版需在 macOS 上重新打包。
+- 下载 [`releases/lorune-0.2.0-macos-arm64.zip`](releases/lorune-0.2.0-macos-arm64.zip)（7.10 MiB），解压后打开 `lorune.app`。该包是 **2026-12-23 构建**，尚未包含 2026-12-24 的白底黑字标识、侧栏落位及编辑体验修复；新标识版需在 macOS 上重新打包。
 - 详细说明与校验和见 [`releases/README.md`](releases/README.md) 和 [`releases/SHA256SUMS`](releases/SHA256SUMS)。
 - 该包仅支持 **macOS arm64**、未签名、未公证；若被 Gatekeeper 拦截，可在 Finder 中右键 `lorune.app` →「打开」。
 - 可选示例：把 [`examples/示例工作区`](examples/示例工作区) 与 [`examples/资料库`](examples/资料库) 一起添加，打开《欢迎回来.md》或《高级排版.md》。
@@ -140,31 +142,31 @@ node scripts/test_file_management_ui.mjs
 
 ## 验证结果
 
-以下结果合并 **2026-12-23** 的 Apple Silicon Mac / macOS 26.2 全量复验，以及 **2026-12-24** 的 Windows 11 增量复验（白底黑字标识与侧栏落位见 [08-白底黑字标识与侧栏落位](docs/08-白底黑字标识与侧栏落位.md)，Windows 安装包见 [09-Windows安装包构建与验证](docs/09-Windows安装包构建与验证.md)）。未在 2026-12-24 重跑的项目沿用对应日期的结果；完整命令、原始日志与历史口径见 [质量验证与性能报告](docs/03-质量验证与性能报告.md) 与 [`benchmarks/`](benchmarks/)。
+以下结果合并 **2026-12-23** 的 Apple Silicon Mac / macOS 26.2 全量复验，以及 **2026-12-24** 的 Windows 11 增量复验：白底黑字标识与侧栏落位见 [08](docs/08-白底黑字标识与侧栏落位.md)，Windows 安装包见 [09](docs/09-Windows安装包构建与验证.md)，同日晚些时候的编辑体验与模型列表修复见 [10](docs/10-编辑体验与模型列表修复.md)。未在 2026-12-24 重跑的项目沿用对应日期的结果；完整命令、原始日志与历史口径见 [质量验证与性能报告](docs/03-质量验证与性能报告.md) 与 [`benchmarks/`](benchmarks/)。
 
 | 检查 | 结果 |
 | --- | --- |
 | Svelte / TypeScript 静态检查 | 0 errors，0 warnings（2026-12-24，Windows） |
-| 前端单元测试 | Vitest：5 个文件、47 项通过（2026-12-24，Windows） |
+| 前端单元测试 | Vitest：**6 个文件、53 项通过**（2026-12-24，Windows） |
 | Rust 测试 | macOS：29 项通过（AI 12、workspace 15、watcher 2；2026-12-23）；Windows：28 项通过（1 项 `#[cfg(unix)]` 测试未编译；2026-12-24） |
 | Rust 格式与 Clippy | 2026-12-23 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过；2026-12-24 Windows 重跑 `cargo fmt --check` 通过，未重跑 clippy |
-| 前端生产构建 | 通过（1,617 个模块，2026-12-24）；仍有懒加载 chunk 超过 500 kB 的 Vite 提示 |
+| 前端生产构建 | 通过（**1,737 个模块**，2026-12-24，907 ms；`tauri build` 内 1.05 s）；仍有懒加载 chunk 超过 500 kB 的 Vite 提示 |
 | 文件管理 E2E | 7 条检查通过，0 个页面错误（浏览器模拟 Tauri 命令层，2026-12-24 Windows） |
-| 界面截图 QA | 11 个场景，双工作区、共 10 个示例文件，控制台 0 错误（2026-12-24 Windows；新增折叠态与专注态） |
-| Tauri 原生窗口 | 2026-12-24 Windows `tauri dev` 启动成功并核对侧栏/折叠态品牌 |
-| Windows 安装包 smoke | `lorune-0.2.0-windows-x64-setup.exe` 5.67 MiB（5,949,362 字节，SHA-256 见 `releases/SHA256SUMS`）：静默安装 → 安装版启动（欢迎页/侧栏品牌）→ 静默卸载全部通过，安装目录、快捷方式与卸载项已清理；安装包未签名（2026-12-24，Windows 11 x64） |
-| release 构建 | macOS arm64 `.app` 17.05 MiB；zip 7.10 MiB（7,449,239 字节）；Tauri release 编译 24.48 秒（2026-12-23）。Windows x64 NSIS：5.67 MiB，Vite 1.06 s、release 编译 40.55 s（2026-12-24） |
+| 界面截图 QA | **13 个场景**，双工作区、共 **11 个示例文件**，控制台 0 错误（2026-12-24 Windows；新增深色写作态与 TypeScript 代码文件） |
+| Tauri 原生窗口 | 2026-12-24 Windows：`tauri dev` + 重建安装版；验证默认阅读态、切写作态正文可见、SQL 高亮/折叠、远程/内联图片、AI 模型列表与切换持久化 |
+| Windows 安装包 smoke | `lorune-0.2.0-windows-x64-setup.exe` **5.89 MiB（6,181,151 字节，SHA-256 `bd488001…89085f`）**：静默安装（沿用 `D:\软件安装\安装目录\lorune`）→ 启动即默认阅读态 → 切写作态正文可见 → 关闭；安装包未签名。旧版静默卸载记录见 09（2026-12-24，Windows 11 x64） |
+| release 构建 | macOS arm64 `.app` 17.05 MiB；zip 7.10 MiB（7,449,239 字节）；Tauri release 编译 24.48 秒（2026-12-23）。Windows x64 NSIS：**5.89 MiB**，Vite 1.05 s、release 编译 **42.89 s**（2026-12-24 最终版） |
 
-**体积**：2026-12-24 的前端入口 JS 为 **46.11 KiB gzip**（138,604 字节，Node zlib -9），入口 CSS 为 **8.27 KiB gzip**（44,084 字节）；2026-12-23 为 45.27 / 8.11 KiB。CodeMirror、markdown-it、KaTeX、Mermaid、Prettier 等大依赖按需加载。2026-12-24 构建中，编辑器 chunk 为 191.99 kB gzip，阅读器 chunk 为 242.76 kB gzip（Vite 报告；2026-12-23 为 183.68 / 231.85 KiB）；Mermaid 图表类型进一步拆分后按需加载。
+**体积**：2026-12-24 最终构建的前端入口 JS 为 **142.36 kB（gzip 48.75 kB）**，入口 CSS 为 **44.08 kB（gzip 8.52 kB）**（Vite 报告）。CodeMirror、markdown-it、KaTeX、Mermaid、Prettier、sql-formatter 等大依赖按需加载：编辑器 chunk 1,090.82 kB（gzip 381.89 kB，含 30 多种语言的 CodeMirror 语法包），阅读器 chunk 764.48 kB（gzip 243.22 kB）。与 12-24 较早构建（入口 gzip 46.11 kB、编辑器 gzip 191.99 kB）相比增长主要来自代码语言包；Mermaid 图表类型仍按需拆分。
 
 **内存与启动**：2026-12-23 的 release 空载 5 秒单次采样中，主进程 + 三个新 WebKit 辅助进程 RSS 合计约 **208.0 MiB**（相加未去重，不是物理内存精确值）；调用 `open -n` 到主进程可见 95 ms，到首个新 WebKit 辅助进程可见 331 ms。这些是**进程可见时点**，不是首帧或窗口可交互时间，也不是统计样本。此前四次采样为 203.7–250.4 MiB；因此“安装包小”成立，但不能宣称“100 MiB 以内的超轻量内存占用”。
 
 ### 已知限制
 
-- 发布物包含 **macOS arm64**（2026-12-23，旧品牌）与 **Windows x64 NSIS 安装包**（2026-12-24，新标识；已在 Windows 11 x64 完成静默安装/启动/卸载 smoke）。未在 Windows 10、Windows on ARM、Linux 上验证；未生成 `.dmg`、MSI、自动更新签名或公开分发配置。全部本地构建均**未签名、未公证**，Windows SmartScreen 可能提示。
+- 发布物包含 **macOS arm64**（2026-12-23，旧品牌）与 **Windows x64 NSIS 安装包**（2026-12-24，含新标识、侧栏落位和编辑体验修复；已在 Windows 11 x64 完成静默安装、默认阅读态与写作态正文显示的 smoke）。未在 Windows 10、Windows on ARM、Linux 上验证；未生成 `.dmg`、MSI、自动更新签名或公开分发配置。全部本地构建均**未签名、未公证**，Windows SmartScreen 可能提示。
 - 未使用真实云端 API Key 联调；AI 的请求头、SSE 流、工具调用与错误映射由本机回环 HTTP 测试覆盖，真实 TLS 与服务差异仍需在发布前实测。
-- 原生窗口内的完整交互尚未自动化验证。界面截图与文件管理 E2E 基于浏览器与模拟 Tauri 命令层；2026-12-24 的 Windows 原生检查覆盖 `tauri dev` 窗口的品牌/侧栏收起展开、安装版欢迎页窗口与静默安装/卸载，未在安装版里自动化打开/编辑/保存文件；Rust 侧另有真实临时目录、路径围栏和 Tauri IPC 分发测试；没有做 Windows 性能采样。
-- 大文件（>2 MB）暂不支持编辑，不做 PDF/Office 文档或原始 HTML/远程图片渲染。
+- 原生窗口内的完整交互尚未自动化验证。界面截图与文件管理 E2E 基于浏览器与模拟 Tauri 命令层；2026-12-24 的 Windows 原生检查覆盖 `tauri dev` 与安装版的默认阅读态、写作态正文可见、SQL 高亮/折叠、远程图片、AI 模型列表/切换，以及品牌/侧栏收起展开；未在安装版里自动化编辑/保存文件或发起真实 AI 请求；Rust 侧另有真实临时目录、路径围栏和 Tauri IPC 分发测试；没有做 Windows 性能采样。
+- 大文件（>2 MB）暂不支持编辑，不做 PDF/Office 文档或原始 HTML 渲染；远程图片仅按 Markdown 图片语法加载（`no-referrer`、懒加载）。
 
 ## 目录结构
 
@@ -175,7 +177,7 @@ lorune/
 ├── tests/                   # Vitest 前端单元测试
 ├── scripts/                 # 图标生成、界面截图、文件管理 E2E
 ├── examples/                # 可同时打开的示例工作区和资料库
-├── design/                  # 白底黑字标识原稿（lorune-mark.svg / lorune-icon-1024.png）与 11 张界面截图
+├── design/                  # 白底黑字标识原稿（lorune-mark.svg / lorune-icon-1024.png）与 13 张界面截图
 ├── docs/                    # 选型、架构、验证、安全与变更说明
 ├── benchmarks/              # 构建、测试、体积与原生 smoke 原始记录
 ├── releases/                # macOS arm64 包、Windows x64 NSIS 安装包与校验和
@@ -195,6 +197,7 @@ lorune/
 | [07 · 品牌统一为 lorune](docs/07-品牌统一为lorune.md) | 品牌、图标、存储命名空间、发布包与最终复验 |
 | [08 · 白底黑字标识与侧栏落位](docs/08-白底黑字标识与侧栏落位.md) | 月点 L. 白底黑字标记、侧栏顶部品牌位、图标重做与 Windows 复验 |
 | [09 · Windows安装包构建与验证](docs/09-Windows安装包构建与验证.md) | Windows x64 NSIS 安装包、SHA-256、静默安装/启动/卸载 smoke 与边界 |
+| [10 · 编辑体验与模型列表修复](docs/10-编辑体验与模型列表修复.md) | 写作态 CSP 空白修复、Markdown 默认阅读态、代码高亮/折叠/格式化、远程图片与 AI 模型列表 |
 
 ## 非目标
 
@@ -202,7 +205,7 @@ lorune/
 - 不做知识管理平台：没有双链、图谱、块引用、插件市场或内置 Git 客户端。
 - 不使用专有文档格式：删掉 lorune 后，文件仍可被任意文本编辑器读取。
 - 不让 AI 绕过用户直接写文件；任何模型修改都必须经过 diff 与用户确认。
-- 不在当前版本渲染原始 HTML、远程图片或执行文档中的脚本。
+- 不在当前版本渲染原始 HTML 或执行文档中的脚本；远程图片只按 Markdown 图片语法加载。
 
 ## 路线图
 
@@ -212,6 +215,7 @@ lorune/
 - [x] 多文件夹工作区与 Typora 式黑白界面
 - [ ] 多文档查找替换与更完整的文件树键盘导航
 - [ ] PDF / HTML 导出与打印样式
+- [x] 设置中获取并展示 AI 模型列表、面板内切换模型（2026-12-24）
 - [ ] 设置导入导出（不含密钥）与更丰富的 AI 模型发现
 - [x] Windows 11 x64 NSIS 安装包构建、安装/启动/卸载 smoke（2026-12-24）
 - [ ] Linux 真机验证、Windows 10/ARM64 验证、代码签名、公证与自动更新

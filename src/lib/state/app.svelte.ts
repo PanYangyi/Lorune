@@ -45,7 +45,7 @@ export class AppState {
   workspaces = $state<WorkspaceTree[]>([]);
   docs = $state<DocTab[]>([]);
   activeId = $state<string | null>(null);
-  viewMode = $state<'write' | 'read'>('write');
+  viewMode = $state<'write' | 'read'>('read');
   focusMode = $state(false);
   settingsOpen = $state(false);
   settingsTab = $state<'general' | 'ai'>('general');
@@ -341,7 +341,8 @@ export class AppState {
       };
       this.docs.push(tab);
       this.activeId = tab.id;
-      if (tab.kind !== 'markdown') this.viewMode = 'write';
+      // Existing Markdown documents open as readable pages first; writing is one click away.
+      this.viewMode = tab.kind === 'markdown' ? 'read' : 'write';
     } catch (error) {
       this.toast('error', errorMessage(error));
     } finally {
@@ -353,7 +354,7 @@ export class AppState {
     const doc = this.findDoc(id);
     if (!doc) return;
     this.activeId = id;
-    if (doc.kind !== 'markdown') this.viewMode = 'write';
+    this.viewMode = doc.kind === 'markdown' ? 'read' : 'write';
     void this.checkExternalActive();
   }
 
@@ -395,7 +396,7 @@ export class AppState {
     if (this.activeId === id) {
       const next = this.docs[Math.min(index, this.docs.length - 1)] ?? null;
       this.activeId = next?.id ?? null;
-      if (!next || next.kind !== 'markdown') this.viewMode = 'write';
+      this.viewMode = next?.kind === 'markdown' ? 'read' : 'write';
       if (!next) this.focusMode = false;
       if (next) void this.checkExternalActive();
     }
@@ -742,6 +743,8 @@ export class AppState {
       const node = await createTextFile(targetRoot, name, kind, targetParent);
       await this.refreshTree();
       await this.openFile(node);
+      // A brand-new file opens in the editor so it can be filled in right away.
+      if (kind === 'markdown' && this.activeDoc?.id === node.path) this.viewMode = 'write';
       return true;
     } catch (error) {
       this.toast('error', errorMessage(error));

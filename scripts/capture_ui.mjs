@@ -13,11 +13,20 @@ const outDir = path.join(projectRoot, 'design', 'screenshots');
 const baseUrl = process.env.LORUNE_URL || 'http://127.0.0.1:4173';
 await mkdir(outDir, { recursive: true });
 
+const textExtensions = new Set([
+  'txt', 'text', 'log', 'csv', 'tsv', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf',
+  'properties', 'xml', 'html', 'htm', 'svg', 'css', 'scss', 'sass', 'less', 'js', 'mjs',
+  'cjs', 'jsx', 'ts', 'tsx', 'py', 'rs', 'go', 'java', 'kt', 'kts', 'c', 'h', 'cc', 'cpp',
+  'cxx', 'hpp', 'cs', 'rb', 'php', 'swift', 'mm', 'sh', 'bash', 'zsh', 'fish', 'ps1',
+  'bat', 'cmd', 'sql', 'graphql', 'gql', 'vue', 'svelte', 'astro', 'env', 'gitignore',
+  'dockerignore', 'editorconfig', 'lock',
+]);
+
 const kindOf = (name) => {
   const ext = path.extname(name).toLowerCase();
   if (['.md', '.markdown', '.mdown', '.mkd'].includes(ext)) return 'markdown';
   if (ext === '.json') return 'json';
-  if (['.txt', '.text', '.log'].includes(ext)) return 'text';
+  if (!ext || textExtensions.has(ext.slice(1))) return 'text';
   return 'other';
 };
 
@@ -301,7 +310,24 @@ page.on('pageerror', (error) => {
 });
 
 async function ready() {
-  await page.waitForSelector('.cm-editor .cm-content', { timeout: 30000 });
+  // Markdown opens in the reading view by default; code files still land in
+  // the editor. Wait for a *visible* surface — the editor stays mounted (but
+  // hidden) behind the reading view, so waitForSelector on the combined
+  // selector would otherwise resolve to the hidden first match.
+  await page.waitForFunction(
+    () => {
+      const shown = (element) => {
+        if (!element) return false;
+        const box = element.getBoundingClientRect();
+        return box.width > 0 && box.height > 0;
+      };
+      return (
+        shown(document.querySelector('.md-body')) ||
+        [...document.querySelectorAll('.cm-editor .cm-content')].some(shown)
+      );
+    },
+    { timeout: 30000 },
+  );
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(700);
 }
@@ -319,7 +345,20 @@ const groupNames = await page.locator('.sidebar .group-name').allInnerTexts();
 const sidebarSummary = await page.locator('.sidebar .tree-summary').first().innerText();
 if (groupNames.length !== 2) throw new Error(`expected 2 workspace groups, found ${JSON.stringify(groupNames)}`);
 console.log('multi-folder sidebar:', { groupNames, sidebarSummary });
+if ((await page.locator('.md-body').count()) === 0) throw new Error('Markdown should open in the reading view by default');
+await page.locator('.view-switch button').nth(0).click();
+await page.waitForSelector('.cm-editor .cm-content');
+await page.waitForTimeout(300);
 await capture('01-writing-light.png');
+
+// Code files open in the editor with syntax highlighting and folding gutters.
+await page.locator('.tree-row').filter({ hasText: '示例脚本.ts' }).click();
+await page.waitForFunction(() => document.querySelector('.tab.active .tab-name')?.textContent?.includes('示例脚本.ts'));
+await page.waitForSelector('.cm-editor .cm-content:visible');
+await page.waitForSelector('.cm-foldGutter', { timeout: 15000 });
+await page.waitForFunction(() => document.querySelectorAll('.cm-foldGutter .cm-gutterElement').length > 0);
+await page.waitForTimeout(500);
+await capture('12-code-light.png');
 
 // Opening a file from the second folder must work without switching folders.
 await page.locator('.tree-row').filter({ hasText: '阅读笔记.md' }).click();
@@ -376,6 +415,10 @@ await page.evaluate(() => {
 });
 await page.reload({ waitUntil: 'networkidle' });
 await ready();
+await page.locator('.view-switch button').nth(0).click();
+await page.waitForSelector('.cm-editor .cm-content');
+await page.waitForTimeout(400);
+await capture('11-editing-dark.png');
 await page.locator('.view-switch button').nth(1).click();
 await page.waitForSelector('.md-body');
 await page.waitForTimeout(500);
@@ -389,6 +432,9 @@ await page.evaluate(() => {
 });
 await page.reload({ waitUntil: 'networkidle' });
 await ready();
+await page.locator('.view-switch button').nth(0).click();
+await page.waitForSelector('.cm-editor .cm-content');
+await page.waitForTimeout(300);
 
 // The floating assistant, still unconfigured: shows the privacy model and entry points.
 await page.locator('button[aria-label="切换 AI 助手"]').click();

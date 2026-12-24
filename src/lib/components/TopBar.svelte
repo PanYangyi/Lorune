@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { app } from '../state/app.svelte';
   import { kindLabel } from '../utils/paths';
+  import { codeLanguageLabelForFileName, prettierParserForFileName } from '../codeLanguages';
   import { editorRegistry } from '../editor/registry';
   import { formatActiveDocument } from '../actions';
   import Icon from './Icon.svelte';
@@ -11,6 +12,23 @@
 
   const activeDoc = $derived(app.activeDoc);
   const hasActive = $derived(Boolean(activeDoc));
+  const activeCodeLabel = $derived(
+    activeDoc?.kind === 'text' ? codeLanguageLabelForFileName(activeDoc.name) : null,
+  );
+  const canFormat = $derived(
+    Boolean(activeDoc) &&
+      (activeDoc?.kind === 'markdown' ||
+        activeDoc?.kind === 'json' ||
+        (activeDoc?.kind === 'text' && Boolean(prettierParserForFileName(activeDoc.name)))),
+  );
+  const formatTitle = $derived.by(() => {
+    if (!activeDoc) return '整理格式';
+    if (activeDoc.kind === 'markdown') return '整理 Markdown 格式';
+    if (activeDoc.kind === 'json') return '整理 JSON 格式';
+    const label = codeLanguageLabelForFileName(activeDoc.name);
+    if (prettierParserForFileName(activeDoc.name)) return `整理 ${label} 格式`;
+    return label === '文本' ? '纯文本无需格式化' : `${label} 暂不支持自动格式化`;
+  });
 
   async function activateTab(id: string): Promise<void> {
     app.activateDoc(id);
@@ -121,15 +139,19 @@
         </button>
       </div>
     {:else if activeDoc}
-      <span class="kind-pill">{kindLabel(activeDoc.kind)}</span>
+      <span class="kind-pill">
+        {activeDoc.kind === 'text' && activeCodeLabel && activeCodeLabel !== '文本'
+          ? activeCodeLabel
+          : kindLabel(activeDoc.kind)}
+      </span>
     {/if}
 
     <button
       class="tool-btn"
       type="button"
-      title={toolsTitle(activeDoc?.kind === 'markdown' ? '整理 Markdown 格式' : '整理 JSON 格式', 'Alt ⇧ F')}
+      title={toolsTitle(formatTitle, 'Alt ⇧ F')}
       aria-label="格式化当前文档"
-      disabled={!hasActive || activeDoc?.kind === 'text'}
+      disabled={!hasActive || !canFormat}
       onclick={() => void formatActiveDocument()}
     >
       <span class="format-glyph" aria-hidden="true">≡</span>

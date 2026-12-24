@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { app } from '../state/app.svelte';
-  import { ai } from '../state/ai.svelte';
+  import { ai, PROVIDER_PRESETS } from '../state/ai.svelte';
   import { aiHasApiKey } from '../api';
   import {
     captureSelection,
@@ -47,6 +47,12 @@
   const doc = $derived(app.activeDoc);
   const conv = $derived(doc ? (ai.conversations[doc.id] ?? null) : null);
   const provider = $derived(ai.activeProvider);
+  const modelChoices = $derived.by(() => {
+    if (!provider) return [];
+    const preset = PROVIDER_PRESETS.find((item) => item.key === provider.preset)?.models ?? [];
+    const source = provider.models?.length ? provider.models : preset;
+    return [...new Set([provider.model, ...source].filter(Boolean))];
+  });
   const providerProblem = $derived(provider ? isProviderReady(provider) : '还没有可用的 AI 服务');
   const thisStream = $derived(doc && ai.activeStream?.docId === doc.id ? ai.activeStream : null);
   const visibleMessages = $derived(conv ? conv.messages.filter((message) => message.role !== 'tool') : []);
@@ -238,7 +244,7 @@
         onchange={(event) => ai.setActiveProvider(event.currentTarget.value)}
       >
         {#each ai.providers as item (item.id)}
-          <option value={item.id}>{item.name}{item.model ? ` · ${item.model}` : ''}</option>
+          <option value={item.id}>{item.name}</option>
         {/each}
         {#if ai.providers.length === 0}
           <option value="">尚未配置 AI 服务</option>
@@ -249,6 +255,36 @@
     <button class="btn btn-ghost btn-sm" type="button" onclick={() => app.openSettings('ai')}>
       配置
     </button>
+  </div>
+
+  <div class="model-row">
+    <label class="model-picker">
+      <span class="model-picker-tag">模型</span>
+      <select
+        aria-label="当前模型"
+        value={provider?.model ?? ''}
+        disabled={!provider || modelChoices.length === 0}
+        onchange={(event) => ai.setActiveModel(event.currentTarget.value)}
+      >
+        {#each modelChoices as modelId (modelId)}
+          <option value={modelId}>{modelId}</option>
+        {/each}
+        {#if modelChoices.length === 0}
+          <option value="">尚未配置模型</option>
+        {/if}
+      </select>
+      <Icon name="chevron-down" size={13} />
+    </label>
+    {#if provider}
+      <button
+        class="model-settings-link"
+        type="button"
+        title="查看全部模型并获取最新列表"
+        onclick={() => app.openSettings('ai')}
+      >
+        {modelChoices.length > 1 ? `${modelChoices.length} 个模型` : '管理模型'}
+      </button>
+    {/if}
   </div>
 
   {#if !provider}
@@ -698,6 +734,87 @@
     padding-inline: 7px;
     color: var(--text-muted);
     font-size: 11px;
+  }
+
+  .model-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 6px 12px 0 14px;
+  }
+
+  .model-picker {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    gap: 7px;
+    min-width: 0;
+    height: 28px;
+    padding: 0 7px 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+  }
+
+  .model-picker:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+
+  .model-picker-tag {
+    flex: none;
+    color: var(--text-faint);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+  }
+
+  .model-picker select {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    appearance: none;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 550;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  .model-picker select:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .model-picker option {
+    background: var(--surface-raised);
+    color: var(--text);
+  }
+
+  .model-picker > :global(.icon) {
+    flex: none;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+
+  .model-settings-link {
+    flex: none;
+    height: 28px;
+    padding: 0 6px;
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .model-settings-link:hover {
+    background: var(--surface-hover);
+    color: var(--text);
   }
 
   .setup-banner {
