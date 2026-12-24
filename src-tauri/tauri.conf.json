@@ -21,6 +21,7 @@
         "center": true,
         "resizable": true,
         "fullscreen": false,
+        "theme": "Light",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true
       }

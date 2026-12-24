@@ -58,6 +58,26 @@
   const isMac =
     typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
+  let appliedWindowTheme: 'light' | 'dark' | null = null;
+  let windowThemeRequest = 0;
+
+  // The in-page chrome is already themed by CSS. Keep the native title bar in
+  // step with the resolved appearance so a light paper page never sits under a
+  // dark system title bar (and vice versa in the dark theme).
+  async function syncNativeTitleBar(theme: 'light' | 'dark'): Promise<void> {
+    if (!isTauriRuntime() || appliedWindowTheme === theme) return;
+    appliedWindowTheme = theme;
+    const request = ++windowThemeRequest;
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      if (request !== windowThemeRequest) return;
+      await getCurrentWindow().setTheme(theme);
+    } catch (error) {
+      if (request === windowThemeRequest) appliedWindowTheme = null;
+      console.warn('无法同步标题栏主题：', errorMessage(error));
+    }
+  }
+
   async function loadEditorPane(): Promise<void> {
     if (editorLoadStarted) return;
     editorLoadStarted = true;
@@ -375,7 +395,8 @@
   });
 
   $effect(() => {
-    applyAppearance(app.preferences, systemDark);
+    const resolved = applyAppearance(app.preferences, systemDark);
+    void syncNativeTitleBar(resolved);
     const doc = app.activeDoc;
     document.title = doc ? `${doc.dirty ? '• ' : ''}${doc.name} — lorune` : 'lorune';
   });

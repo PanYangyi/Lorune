@@ -1,0 +1,10 @@
+lorune 0.2.0 Windows NSIS titlebar round - install smoke (2026-12-24)
+installer: releases\lorune-0.2.0-windows-x64-setup.exe
+installer size: 6182832 bytes; sha256: b34f92f6bcdd146004d5ee87828e12a229327f48617067e6f1112db5c26964ef
+silent install: "lorune-0.2.0-windows-x64-setup.exe" /S -> exit code 0
+install dir: D:\软件安装\安装目录\lorune
+installed exe: 16209920 bytes, modified 2026-12-24T18:04:16, sha256: 1b74f0fad4aba73c057f578b161430348f823cd87232cc3a4bc5ff141b807c4e
+launch: started D:\软件安装\安装目录\lorune\lorune.exe -> PID 5192; MainWindowTitle lorune; Responding True
+visual check via CUA screenshot: native titlebar white (#f3f3f3-ish) in light theme; app topbar white; README.md active in reading mode; 1 folder / 703 files.
+evidence: benchmarks\native-20261224-titlebar-installed-light.webp
+note: target\release\lorune.exe sha256=fd169905a1fa5df7d47945c2141413892a6a33f3a10c9a0aced3c2e01256f7b5
