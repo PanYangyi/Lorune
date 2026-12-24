@@ -326,9 +326,9 @@
 
   .reading-page {
     width: 100%;
-    max-width: calc(var(--measure-width) + 160px);
+    max-width: calc(var(--measure-width) + 400px);
     margin: 0 auto;
-    padding: 30px 64px 120px;
+    padding: 30px clamp(24px, 3vw, 44px) 120px;
   }
 
   .reading-kicker {
@@ -786,10 +786,4 @@
     background: var(--accent);
   }
 
-  @media (max-width: 1120px) {
-    .reading-page {
-      padding-right: 36px;
-      padding-left: 36px;
-    }
-  }
 </style>
