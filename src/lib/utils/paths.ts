@@ -70,3 +70,50 @@ export function findContainingRoot<T extends { root: string }>(path: string, roo
   }
   return match;
 }
+
+function pathKey(path: string): string {
+  return path
+    .replace(/[\\/]+$/, '')
+    .replace(/\\/g, '/')
+    .replace(/^\/\/\?\/?/, '')
+    .toLowerCase();
+}
+
+/** Compare two absolute paths the way Windows does (slash direction, case, `\\?\`). */
+export function sameFilePath(a: string, b: string): boolean {
+  return pathKey(a) === pathKey(b);
+}
+
+/** Parent folder of an absolute path (Windows drive roots, UNC and POSIX included). */
+export function parentPathOf(path: string): string | null {
+  const trimmed = path.replace(/[\\/]+$/, '');
+  if (/^[A-Za-z]:[\\/]?$/.test(trimmed)) return null;
+  if (/^\\\\[^\\/]+\\[^\\/]+$/.test(trimmed)) return null;
+  const index = Math.max(trimmed.lastIndexOf('\\'), trimmed.lastIndexOf('/'));
+  if (index < 0) return null;
+  if (index === 0) return trimmed.slice(0, 1);
+  if (index === 2 && /^[A-Za-z]:/.test(trimmed)) return trimmed.slice(0, 3);
+  return trimmed.slice(0, index);
+}
+
+export interface NamedTreeNode {
+  name: string;
+  path: string;
+  isDir: boolean;
+  children: NamedTreeNode[];
+}
+
+/** Find a node by its absolute path across all root trees. */
+export function findFileNodeByPath<T extends NamedTreeNode>(
+  entries: readonly T[],
+  path: string,
+): T | null {
+  for (const node of entries) {
+    if (sameFilePath(node.path, path)) return node;
+    if (node.isDir) {
+      const nested = findFileNodeByPath(node.children as T[], path);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}

@@ -11,7 +11,13 @@
   import Icon from './lib/components/Icon.svelte';
   import BrandMark from './lib/components/BrandMark.svelte';
   import PanelResizer from './lib/components/PanelResizer.svelte';
-  import { errorMessage, isTauriRuntime, listenWorkspaceChanges } from './lib/api';
+  import {
+    errorMessage,
+    getStartupFile,
+    isTauriRuntime,
+    listenOpenFile,
+    listenWorkspaceChanges,
+  } from './lib/api';
   import { editorRegistry } from './lib/editor/registry';
   import { formatActiveDocument, openSafeExternalLink } from './lib/actions';
   import {
@@ -322,7 +328,17 @@
 
     window.addEventListener('keydown', onGlobalKeyDown, true);
 
-    if (!booted) void restoreSession();
+    // A file association launch passes a file as argv[1]. Wait for the saved
+    // session first, then open that file on top of it as a normal read tab.
+    void (async () => {
+      if (!booted) await restoreSession();
+      try {
+        const startupFile = await getStartupFile();
+        if (startupFile) await app.openPathFromOs(startupFile);
+      } catch (error) {
+        console.warn('无法打开启动文件：', errorMessage(error));
+      }
+    })();
 
     const onWindowFocus = (): void => {
       if (app.activeDoc) void app.checkExternalActive();
@@ -337,6 +353,7 @@
 
     let unlistenClose: (() => void) | null = null;
     let unlistenWorkspace: (() => void) | null = null;
+    let unlistenOpenFile: (() => void) | null = null;
     if (isTauriRuntime()) {
       void listenWorkspaceChanges(() => app.scheduleRefresh())
         .then((unlisten) => {
@@ -344,6 +361,18 @@
         })
         .catch((error) => {
           console.warn('无法启动文件夹监听：', errorMessage(error));
+        });
+
+      // A second launch (for example clicking a .md file while lorune is
+      // already running) is forwarded here by the single-instance plugin.
+      void listenOpenFile((path) => {
+        void app.openPathFromOs(path);
+      })
+        .then((unlisten) => {
+          unlistenOpenFile = unlisten;
+        })
+        .catch((error) => {
+          console.warn('无法监听外部打开请求：', errorMessage(error));
         });
 
       void (async () => {
@@ -382,6 +411,7 @@
       window.clearInterval(pollTimer);
       unlistenClose?.();
       unlistenWorkspace?.();
+      unlistenOpenFile?.();
     };
   });
 

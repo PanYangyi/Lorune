@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { findContainingRoot, isPathInsideRoot, kindOfFileName } from '../src/lib/utils/paths';
+import {
+  findContainingRoot,
+  findFileNodeByPath,
+  isPathInsideRoot,
+  kindOfFileName,
+  parentPathOf,
+  sameFilePath,
+} from '../src/lib/utils/paths';
 
 describe('multi-folder workspace paths', () => {
   it('owns files in a root and in any of its nested folders', () => {
@@ -37,5 +44,49 @@ describe('multi-folder workspace paths', () => {
     expect(kindOfFileName('config.yml')).toBe('text');
     expect(kindOfFileName('README')).toBe('text');
     expect(kindOfFileName('archive.zip')).toBe('other');
+  });
+});
+
+describe('opening a file handed over by the OS', () => {
+  it('compares Windows paths without caring about case, slashes or the canonical prefix', () => {
+    expect(sameFilePath('D:\\Notes\\Today.md', 'd:/notes/today.md')).toBe(true);
+    expect(sameFilePath('\\\\?\\D:\\Notes\\Today.md', 'D:\\Notes\\Today.md')).toBe(true);
+    expect(sameFilePath('D:\\Notes\\Today.md', 'D:\\Notes\\Tomorrow.md')).toBe(false);
+  });
+
+  it('finds the parent folder for drive-root, nested and POSIX files', () => {
+    expect(parentPathOf('D:\\pyy\\notes\\today.md')).toBe('D:\\pyy\\notes');
+    expect(parentPathOf('D:\\today.md')).toBe('D:\\');
+    expect(parentPathOf('/work/notes/today.md')).toBe('/work/notes');
+    expect(parentPathOf('/today.md')).toBe('/');
+    expect(parentPathOf('D:\\')).toBeNull();
+  });
+
+  it('finds a nested file node by absolute path across a workspace tree', () => {
+    const tree = [
+      {
+        name: 'docs',
+        path: '\\\\?\\D:\\work\\docs',
+        isDir: true,
+        children: [
+          {
+            name: 'guides',
+            path: '\\\\?\\D:\\work\\docs\\guides',
+            isDir: true,
+            children: [
+              {
+                name: 'start.md',
+                path: '\\\\?\\D:\\work\\docs\\guides\\start.md',
+                isDir: false,
+                children: [],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    const found = findFileNodeByPath(tree, 'D:/work/docs/guides/start.md');
+    expect(found?.name).toBe('start.md');
+    expect(findFileNodeByPath(tree, 'D:\\work\\docs\\other.md')).toBeNull();
   });
 });

@@ -193,6 +193,8 @@ await context.addInitScript(({ trees, treesByRoot, files, workspaceRoots, imageD
     convertFileSrc(value) { return value; },
     async invoke(cmd, args = {}) {
       switch (cmd) {
+        case 'startup_file':
+          return null;
         case 'open_workspace': {
           const tree = treesByRoot[args.path];
           if (!tree) throw { code: 'WORKSPACE_NOT_FOUND', message: '无法读取这个文件夹。' };

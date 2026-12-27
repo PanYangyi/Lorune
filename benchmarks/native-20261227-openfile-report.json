@@ -1,0 +1,67 @@
+{
+  "date": "2026-12-27",
+  "scope": "Windows default .md handler -> Lorune; DSH open-with menu; Lorune startup file argument and single-instance handoff",
+  "host": "Windows 11 26H2 x64, WebView2, installed lorune v0.2.0 at D:\\软件安装\\安装目录\\lorune\\lorune.exe",
+  "association": {
+    "progId": "Lorune.Markdown",
+    "backup": "D:\\pyy\\个人项目\\lorune\\dsh-md-default\\backup",
+    "setter": "dsh-md-default\\tools\\SFTA.ps1 (Adebiisi/PS-SFTA, SHA-256 05fceb10306189a733ba2c9a350be96e9454dc9d24efdba68c35b8cf0e1649eb)",
+    "userChoiceLatest": { "progId": "Lorune.Markdown", "hash": "3J06lIuRxz8=" },
+    "userChoice": { "progId": "Lorune.Markdown", "hash": "IOyZP5yfvxA=" },
+    "dshMenuAfter": {
+      "mainButton": "用 lorune 打开",
+      "entries": ["lorune（默认）", "Microsoft Edge"],
+      "screenshot": "benchmarks/dsh-20261227-openwith-default-lorune.webp"
+    }
+  },
+  "dev": {
+    "secondInstanceLaunch": "target\\debug\\lorune.exe <docs/13-...md>",
+    "secondInstanceExitCode": 0,
+    "tabs": ["ZD1679536895415_建店参数提取.md", "13-原生标题栏随主题变白.md"],
+    "active": "13-原生标题栏随主题变白.md",
+    "readPressed": true,
+    "writePressed": false,
+    "readingVisible": true,
+    "editorHidden": true,
+    "sidebar": "2 个文件夹 · 916 个文件",
+    "addedWorkspace": "\\\\?\\D:\\pyy\\个人项目\\lorune\\源码\\docs",
+    "screenshot": "benchmarks/native-20261227-openfile-13.png"
+  },
+  "installedColdStart": {
+    "trigger": "Start-Process docs\\13-原生标题栏随主题变白.md (default association, no Lorune process)",
+    "pid": 49400,
+    "commandLine": "\"D:\\软件安装\\安装目录\\lorune\\lorune.exe\" \"D:\\pyy\\个人项目\\lorune\\源码\\docs\\13-原生标题栏随主题变白.md\"",
+    "tabs": ["README.md", "13-原生标题栏随主题变白.md"],
+    "active": "13-原生标题栏随主题变白.md",
+    "readPressed": true,
+    "writePressed": false,
+    "sidebar": "2 个文件夹 · 916 个文件",
+    "screenshot": "benchmarks/native-20261227-openfile-installed-13.webp"
+  },
+  "installedSecondInstance": {
+    "trigger": "Start-Process docs\\12-阅读版心留白优化.md while pid 49400 running",
+    "pidsBefore": [49400],
+    "pidsAfter": [49400],
+    "tabs": ["README.md", "13-原生标题栏随主题变白.md", "12-阅读版心留白优化.md"],
+    "active": "12-阅读版心留白优化.md",
+    "readPressed": true,
+    "writePressed": false,
+    "screenshot": "benchmarks/native-20261227-openfile-second-instance-12.webp"
+  },
+  "checks": {
+    "svelteCheck": "0 errors / 0 warnings (benchmarks/check-20261227-openfile.txt)",
+    "vitest": "7 files / 60 tests passed (benchmarks/frontend-tests-20261227-openfile.txt)",
+    "cargoFmt": "pass (benchmarks/cargo-fmt-20261227-openfile.txt)",
+    "cargoClippy": "pass with -D warnings (benchmarks/cargo-clippy-20261227-openfile.txt)",
+    "cargoTest": "28 passed; 0 failed (benchmarks/cargo-test-20261227-openfile.txt)"
+  },
+  "build": {
+    "command": "npm run tauri -- build --bundles nsis --no-sign",
+    "log": "benchmarks/windows-release-build-20261227-openfile.txt",
+    "vite": "1739 modules; 1.52 s; index JS 147.79 kB (gzip 50.46); index CSS 45.96 kB (gzip 8.88)",
+    "release": "Finished release profile in 1m 40s",
+    "releaseExe": { "path": "src-tauri/target/release/lorune.exe", "bytes": 16231936, "sha256": "99ad03b0dba26788a582b7c06438877cf2611cdaa4659fb17044c7b0da60b7" },
+    "installer": { "path": "releases/lorune-0.2.0-windows-x64-setup.exe", "bytes": 6185897, "sha256": "c61e73f9dbb87bbc47c1e9b30c989d45e3976678d01ab29178827052e4c0abb9" },
+    "installedExe": { "path": "D:\\软件安装\\安装目录\\lorune\\lorune.exe", "bytes": 16231936, "sha256": "d6a41d76ceb95ec0e8168154a4a7fbe68c295cb6d11c75f7360e0b3d94595a03", "installerExitCode": 0 }
+  }
+}

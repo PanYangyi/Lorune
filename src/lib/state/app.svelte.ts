@@ -38,7 +38,15 @@ import type {
   WorkspaceTree,
 } from '../types';
 import { editorRegistry } from '../editor/registry';
-import { fileNameOf, findContainingRoot, isPathInsideRoot, kindOfFileName } from '../utils/paths';
+import {
+  fileNameOf,
+  findContainingRoot,
+  findFileNodeByPath,
+  isPathInsideRoot,
+  kindOfFileName,
+  parentPathOf,
+  sameFilePath,
+} from '../utils/paths';
 
 /**
  * All workspace/document state lives in this one reactive object.
@@ -320,6 +328,39 @@ export class AppState {
       this.treeRefreshTimer = null;
       void this.refreshTree().then(() => this.checkExternalActive());
     }, delay);
+  }
+
+  /**
+   * Open a file handed to us by the OS: a file-association launch argument or
+   * a second-instance request forwarded by the single-instance plugin. If the
+   * file is outside the open folders, its parent folder is added as a
+   * workspace so reads/writes stay inside the existing path fence.
+   */
+  async openPathFromOs(rawPath: string): Promise<boolean> {
+    const target = rawPath.trim();
+    if (!target) return false;
+    const opened = this.docs.find((doc) => sameFilePath(doc.path, target));
+    if (opened) {
+      this.activateDoc(opened.id);
+      return true;
+    }
+    let node = findFileNodeByPath(this.workspaces.flatMap((tree) => tree.entries), target);
+    if (!node) {
+      const parent = parentPathOf(target);
+      if (!parent) {
+        this.toast('error', `无法定位「${fileNameOf(target)}」所在的文件夹。`);
+        return false;
+      }
+      const added = await this.addWorkspacePaths([parent]);
+      if (added === 0) return false;
+      node = findFileNodeByPath(this.workspaces.flatMap((tree) => tree.entries), target);
+    }
+    if (!node || node.isDir) {
+      this.toast('error', `无法在工作区中打开「${fileNameOf(target)}」。`);
+      return false;
+    }
+    await this.openFile(node);
+    return this.activeId === node.path;
   }
 
   async openFile(node: FileNode): Promise<void> {

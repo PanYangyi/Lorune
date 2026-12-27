@@ -109,6 +109,16 @@ export async function listenWorkspaceChanges(
   return listen<WorkspaceChange>('workspace-changed', (event) => handler(event.payload));
 }
 
+/** File handed to us by the OS (file association) or a second app launch. */
+export function getStartupFile(): Promise<string | null> {
+  return invoke<string | null>('startup_file');
+}
+
+export async function listenOpenFile(handler: (path: string) => void): Promise<() => void> {
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<string>('lorune:open-file', (event) => handler(event.payload));
+}
+
 export function restoreTextFile(path: string, content: string): Promise<SaveOutcome> {
   return invoke<SaveOutcome>('restore_text_file', { path, content });
 }

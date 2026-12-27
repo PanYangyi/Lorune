@@ -4,7 +4,31 @@ mod watcher;
 mod workspace;
 
 use crate::error::{ApiError, ApiResult};
+use std::ffi::OsString;
+use std::path::PathBuf;
+use tauri::{Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
+
+/// Returns the first command-line argument that points at an existing file.
+/// Windows hands associated files to the executable as a normal positional
+/// argument (for example `lorune.exe "C:\\notes\\today.md"`).
+fn first_existing_file(args: impl IntoIterator<Item = OsString>) -> Option<String> {
+    args.into_iter().find_map(|arg| {
+        let path = PathBuf::from(arg);
+        if path.is_file() {
+            Some(path.to_string_lossy().into_owned())
+        } else {
+            None
+        }
+    })
+}
+
+/// Read once at startup by the frontend. Subsequent file requests arrive via
+/// the single-instance `lorune:open-file` event below.
+#[tauri::command]
+fn startup_file() -> Option<String> {
+    first_existing_file(std::env::args_os().skip(1))
+}
 
 #[tauri::command]
 fn open_external_url(url: String, app: tauri::AppHandle) -> ApiResult<()> {
@@ -26,12 +50,23 @@ fn open_external_url(url: String, app: tauri::AppHandle) -> ApiResult<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if let Some(path) = first_existing_file(argv.into_iter().skip(1).map(OsString::from)) {
+                let _ = app.emit("lorune:open-file", path);
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(workspace::WorkspaceState::new())
         .manage(watcher::WatchState::new())
         .manage(ai::AiState::new())
         .invoke_handler(tauri::generate_handler![
+            startup_file,
             open_external_url,
             workspace::open_workspace,
             workspace::list_workspaces,
