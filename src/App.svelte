@@ -229,6 +229,9 @@
 
   function onGlobalKeyDown(event: KeyboardEvent): void {
     if (event.isComposing || !booted) return;
+    // The Markdown lightbox is a modal top-layer dialog; its own handler owns
+    // Escape, zoom shortcuts and arrow-key panning while it is open.
+    if ((event.target as Element | null)?.closest?.('dialog.image-lightbox')) return;
 
     if (event.key === 'Escape') {
       if (app.settingsOpen) return; // SettingsModal handles its own Escape.

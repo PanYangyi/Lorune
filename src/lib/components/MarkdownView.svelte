@@ -5,6 +5,16 @@
   import { parseApiError, readLocalImage } from '../api';
   import { errorMessage } from '../api';
   import 'katex/dist/katex.min.css';
+  import Icon from './Icon.svelte';
+  import {
+    LIGHTBOX_MAX_ZOOM,
+    LIGHTBOX_MIN_ZOOM,
+    clampZoom,
+    fitZoom,
+    stepZoom,
+    wheelZoom,
+    zoomPercent,
+  } from '../utils/image-zoom';
 
   interface Props {
     doc: DocTab;
@@ -21,6 +31,34 @@
 
   const rendered = $derived(renderMarkdown(doc.content));
 
+  type LightboxItem =
+    | {
+        kind: 'image';
+        src: string;
+        caption: string;
+        width: number;
+        height: number;
+      }
+    | {
+        kind: 'diagram';
+        caption: string;
+        width: number;
+        height: number;
+      };
+
+  let lightbox = $state<LightboxItem | null>(null);
+  let lightboxZoom = $state(1);
+  let lightboxDialog = $state<HTMLDialogElement | null>(null);
+  let lightboxStage = $state<HTMLDivElement | null>(null);
+  let lightboxDiagramHost = $state<HTMLDivElement | null>(null);
+  let lightboxCloseButton = $state<HTMLButtonElement | null>(null);
+  let lightboxDragging = $state(false);
+  let lightboxDragMoved = $state(false);
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragStartLeft = 0;
+  let dragStartTop = 0;
+
   function rememberTheme(): void {
     diagramTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
   }
@@ -35,6 +73,327 @@
     return () => observer.disconnect();
   });
 
+  function markZoomable(element: HTMLElement, label: string, title: string): void {
+    element.setAttribute('role', 'button');
+    element.setAttribute('tabindex', '0');
+    element.setAttribute('aria-label', label);
+    element.title = title;
+  }
+
+  function clearZoomable(element: HTMLElement): void {
+    element.removeAttribute('role');
+    element.removeAttribute('tabindex');
+    element.removeAttribute('aria-label');
+    element.removeAttribute('title');
+  }
+
+  function diagramCaption(block: HTMLElement): string {
+    const previous = block.previousElementSibling;
+    if (previous && /^H[1-6]$/.test(previous.tagName)) {
+      const text = previous.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+      if (text) return text;
+    }
+    return 'Mermaid 图表';
+  }
+
+  function prepareDiagramForZoom(block: HTMLElement): void {
+    const svg = block.querySelector<SVGSVGElement>('svg');
+    if (!svg) return;
+    const box = svg.viewBox?.baseVal;
+    let width = box && box.width > 0 ? box.width : 0;
+    let height = box && box.height > 0 ? box.height : 0;
+    if (!width || !height) {
+      const fallback = svg.getBoundingClientRect();
+      width = fallback.width;
+      height = fallback.height;
+    }
+    if (width <= 0 || height <= 0) return;
+    const naturalWidth = Math.ceil(width);
+    const naturalHeight = Math.ceil(height);
+    block.dataset.diagramWidth = String(naturalWidth);
+    block.dataset.diagramHeight = String(naturalHeight);
+    // Show wide diagrams at their natural size with horizontal scrolling so the
+    // labels stay legible instead of being scaled down to a thumbnail.
+    svg.style.maxWidth = 'none';
+    svg.style.width = `${naturalWidth}px`;
+    svg.style.height = 'auto';
+    const hint = document.createElement('span');
+    hint.className = 'md-diagram-hint';
+    hint.setAttribute('aria-hidden', 'true');
+    hint.textContent = '点击放大查看';
+    block.prepend(hint);
+    markZoomable(block, `放大查看图表：${diagramCaption(block)}`, '点击放大查看图表');
+  }
+
+  type ZoomTarget = { kind: 'image' | 'diagram'; element: HTMLElement };
+
+  function findZoomTarget(target: Element | null): ZoomTarget | null {
+    if (!target) return null;
+    const image = target.closest<HTMLElement>('.md-image-resolved');
+    if (image) return { kind: 'image', element: image };
+    const diagram = target.closest<HTMLElement>('pre.md-mermaid.md-mermaid-rendered');
+    if (diagram) return { kind: 'diagram', element: diagram };
+    return null;
+  }
+
+  function resetLightboxState(): void {
+    lightbox = null;
+    lightboxZoom = 1;
+    lightboxDragging = false;
+    lightboxDragMoved = false;
+    lightboxDiagramHost?.replaceChildren();
+  }
+
+  function closeLightbox(): void {
+    const dialog = lightboxDialog;
+    if (dialog?.open) dialog.close();
+    resetLightboxState();
+  }
+
+  function handleLightboxClosed(): void {
+    resetLightboxState();
+  }
+
+  function handleLightboxCancel(event: Event): void {
+    event.preventDefault();
+    closeLightbox();
+  }
+
+  async function setLightboxZoom(
+    next: number,
+    anchor?: { clientX: number; clientY: number },
+  ): Promise<void> {
+    const value = clampZoom(next);
+    const oldZoom = lightboxZoom;
+    if (value === oldZoom) return;
+    const stage = lightboxStage;
+    if (!stage) {
+      lightboxZoom = value;
+      return;
+    }
+    const rect = stage.getBoundingClientRect();
+    const offsetX = anchor
+      ? Math.min(Math.max(anchor.clientX - rect.left, 0), stage.clientWidth)
+      : stage.clientWidth / 2;
+    const offsetY = anchor
+      ? Math.min(Math.max(anchor.clientY - rect.top, 0), stage.clientHeight)
+      : stage.clientHeight / 2;
+    const ratioX = (stage.scrollLeft + offsetX) / Math.max(1, stage.scrollWidth);
+    const ratioY = (stage.scrollTop + offsetY) / Math.max(1, stage.scrollHeight);
+    lightboxZoom = value;
+    await tick();
+    const after = lightboxStage;
+    if (!after) return;
+    after.scrollLeft = Math.max(0, ratioX * after.scrollWidth - offsetX);
+    after.scrollTop = Math.max(0, ratioY * after.scrollHeight - offsetY);
+  }
+
+  async function fitLightboxToView(): Promise<void> {
+    const stage = lightboxStage;
+    if (!lightbox || !stage) return;
+    const value = fitZoom(
+      lightbox.width,
+      lightbox.height,
+      stage.clientWidth - 48,
+      stage.clientHeight - 48,
+    );
+    await setLightboxZoom(value);
+    await tick();
+    if (lightboxStage) {
+      lightboxStage.scrollLeft = 0;
+      lightboxStage.scrollTop = 0;
+    }
+  }
+
+  function zoomLightbox(direction: 1 | -1): void {
+    void setLightboxZoom(stepZoom(lightboxZoom, direction));
+  }
+
+  function handleLightboxKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeLightbox();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      zoomLightbox(1);
+      return;
+    }
+    if (event.key === '-' || event.key === '_') {
+      event.preventDefault();
+      zoomLightbox(-1);
+      return;
+    }
+    if (event.key === '0') {
+      event.preventDefault();
+      void fitLightboxToView();
+      return;
+    }
+    if (event.key === '1') {
+      event.preventDefault();
+      void setLightboxZoom(1);
+      return;
+    }
+    if (
+      event.key === 'ArrowLeft' ||
+      event.key === 'ArrowRight' ||
+      event.key === 'ArrowUp' ||
+      event.key === 'ArrowDown'
+    ) {
+      const stage = lightboxStage;
+      if (!stage) return;
+      event.preventDefault();
+      const step = 48;
+      if (event.key === 'ArrowLeft') stage.scrollLeft -= step;
+      if (event.key === 'ArrowRight') stage.scrollLeft += step;
+      if (event.key === 'ArrowUp') stage.scrollTop -= step;
+      if (event.key === 'ArrowDown') stage.scrollTop += step;
+    }
+  }
+
+  function handleLightboxClick(event: MouseEvent): void {
+    // Pointer capture retargets the click after a pan to the stage; that click
+    // must not be mistaken for a backdrop click that closes the preview.
+    if (lightboxDragMoved) {
+      lightboxDragMoved = false;
+      return;
+    }
+    const target = event.target as Element | null;
+    if (target === lightboxDialog || target === lightboxStage) closeLightbox();
+  }
+
+  function handleLightboxWheel(event: WheelEvent): void {
+    if (!lightboxStage) return;
+    event.preventDefault();
+    void setLightboxZoom(wheelZoom(lightboxZoom, event.deltaY), {
+      clientX: event.clientX,
+      clientY: event.clientY,
+    });
+  }
+
+  function handleLightboxPointerDown(event: PointerEvent): void {
+    const stage = lightboxStage;
+    if (event.button !== 0 || !stage) return;
+    const target = event.target as Element | null;
+    if (!target?.closest('.lightbox-canvas')) return;
+    lightboxDragging = true;
+    lightboxDragMoved = false;
+    dragStartX = event.clientX;
+    dragStartY = event.clientY;
+    dragStartLeft = stage.scrollLeft;
+    dragStartTop = stage.scrollTop;
+    stage.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  }
+
+  function handleLightboxPointerMove(event: PointerEvent): void {
+    const stage = lightboxStage;
+    if (!lightboxDragging || !stage) return;
+    if (Math.abs(event.clientX - dragStartX) > 3 || Math.abs(event.clientY - dragStartY) > 3) {
+      lightboxDragMoved = true;
+    }
+    stage.scrollLeft = dragStartLeft - (event.clientX - dragStartX);
+    stage.scrollTop = dragStartTop - (event.clientY - dragStartY);
+  }
+
+  function handleLightboxPointerEnd(event: PointerEvent): void {
+    if (!lightboxDragging) return;
+    lightboxDragging = false;
+    if (lightboxStage?.hasPointerCapture(event.pointerId)) {
+      lightboxStage.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  async function openLightbox(
+    item: LightboxItem,
+    sourceSvg: SVGSVGElement | null = null,
+  ): Promise<void> {
+    if (lightbox) return;
+    lightboxZoom = 1;
+    lightboxDragging = false;
+    lightboxDragMoved = false;
+    lightbox = item;
+    await tick();
+    const dialog = lightboxDialog;
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    if (item.kind === 'diagram' && sourceSvg && lightboxDiagramHost) {
+      const clone = sourceSvg.cloneNode(true) as SVGSVGElement;
+      clone.style.maxWidth = 'none';
+      clone.style.width = '100%';
+      clone.style.height = '100%';
+      clone.removeAttribute('aria-hidden');
+      lightboxDiagramHost.replaceChildren(clone);
+    }
+    if (lightboxStage) {
+      lightboxStage.scrollLeft = 0;
+      lightboxStage.scrollTop = 0;
+    }
+    lightboxCloseButton?.focus({ preventScroll: true });
+  }
+
+  async function openImageLightbox(element: HTMLElement): Promise<void> {
+    const image = element.querySelector<HTMLImageElement>('img');
+    if (!image) return;
+    if (!image.complete || image.naturalWidth === 0) {
+      try {
+        await image.decode();
+      } catch {
+        return;
+      }
+    }
+    if (!image.naturalWidth || !image.naturalHeight) return;
+    await openLightbox({
+      kind: 'image',
+      src: image.currentSrc || image.src,
+      caption: image.alt || element.dataset.alt || '图片',
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+    });
+  }
+
+  async function openDiagramLightbox(block: HTMLElement): Promise<void> {
+    const svg = block.querySelector<SVGSVGElement>('svg');
+    if (!svg) return;
+    const box = svg.viewBox?.baseVal;
+    const width =
+      Number(block.dataset.diagramWidth) ||
+      Math.ceil(box?.width || svg.getBoundingClientRect().width);
+    const height =
+      Number(block.dataset.diagramHeight) ||
+      Math.ceil(box?.height || svg.getBoundingClientRect().height);
+    if (!width || !height) return;
+    await openLightbox({ kind: 'diagram', caption: diagramCaption(block), width, height }, svg);
+  }
+
+  function activateZoomTarget(target: ZoomTarget): void {
+    if (target.kind === 'image') void openImageLightbox(target.element);
+    else void openDiagramLightbox(target.element);
+  }
+
+  function handleBodyClick(event: MouseEvent): void {
+    const target = event.target as Element | null;
+    if (target?.closest('a')) {
+      followLink(event);
+      return;
+    }
+    const zoom = findZoomTarget(target);
+    if (!zoom) return;
+    event.preventDefault();
+    activateZoomTarget(zoom);
+  }
+
+  function handleBodyKeyDown(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const zoom = findZoomTarget(event.target as Element | null);
+    if (!zoom || event.target !== zoom.element) return;
+    event.preventDefault();
+    activateZoomTarget(zoom);
+  }
+
   function showLocalImage(element: HTMLElement, dataUrl: string, alt: string): void {
     const image = document.createElement('img');
     image.src = dataUrl;
@@ -48,6 +407,7 @@
     element.replaceChildren(image, caption);
     element.classList.add('md-image-resolved');
     element.setAttribute('data-image-state', 'done');
+    markZoomable(element, `放大查看图片：${alt || '本地图片'}`, '点击放大查看图片');
   }
 
   function showImageError(element: HTMLElement, message: string): void {
@@ -68,6 +428,7 @@
       element.replaceChildren(badge, copy);
       element.classList.remove('md-image-resolved');
     }
+    clearZoomable(element);
     element.classList.add('md-image-error');
     element.setAttribute('data-image-state', 'error');
   }
@@ -114,6 +475,7 @@
     element.replaceChildren(image, caption);
     element.classList.add('md-image-resolved');
     element.setAttribute('data-image-state', 'loading');
+    markZoomable(element, `放大查看图片：${alt || title || '图片'}`, '点击放大查看图片');
   }
 
   async function hydrateImages(generation: number, path: string, root: HTMLElement): Promise<void> {
@@ -227,11 +589,15 @@
           block.innerHTML = result.svg;
           block.classList.add('md-mermaid-rendered');
           block.dataset.state = 'done';
+          prepareDiagramForZoom(block);
           result.bindFunctions?.(block);
         } catch (error) {
           if (generation !== renderGeneration || !block.isConnected) continue;
           block.classList.remove('md-mermaid-rendered');
           block.classList.add('md-mermaid-error');
+          clearZoomable(block);
+          delete block.dataset.diagramWidth;
+          delete block.dataset.diagramHeight;
           block.dataset.state = 'error';
           block.textContent = `图表暂时无法渲染：${errorMessage(error)}\n\n${source}`;
         }
@@ -240,6 +606,9 @@
       for (const block of blocks) {
         if (generation !== renderGeneration || !block.isConnected) return;
         block.classList.add('md-mermaid-error');
+        clearZoomable(block);
+        delete block.dataset.diagramWidth;
+        delete block.dataset.diagramHeight;
         block.dataset.state = 'error';
         block.textContent = `图表库加载失败：${errorMessage(error)}`;
       }
@@ -301,7 +670,13 @@
     {:else}
       <!-- The links inside are real anchors; delegation only adds SPA scrolling instead of navigation. -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-      <div class="md-body" role="document" bind:this={body} onclick={followLink}>
+      <div
+        class="md-body"
+        role="document"
+        bind:this={body}
+        onclick={handleBodyClick}
+        onkeydown={handleBodyKeyDown}
+      >
         {@html rendered.html}
       </div>
     {/if}
@@ -313,6 +688,120 @@
     </footer>
   </article>
 </div>
+
+{#if lightbox}
+  <dialog
+    class="image-lightbox"
+    bind:this={lightboxDialog}
+    aria-label={lightbox.kind === 'diagram'
+      ? `图表预览：${lightbox.caption}`
+      : `图片预览：${lightbox.caption}`}
+    oncancel={handleLightboxCancel}
+    onclose={handleLightboxClosed}
+    onkeydown={handleLightboxKeydown}
+    onclick={handleLightboxClick}
+  >
+    <div class="lightbox-shell">
+      <header class="lightbox-bar">
+        <div class="lightbox-title">
+          <span class="lightbox-kind">{lightbox.kind === 'diagram' ? '图表预览' : '图片预览'}</span>
+          <span class="lightbox-caption">{lightbox.caption}</span>
+        </div>
+        <div class="lightbox-tools" role="group" aria-label="缩放控制">
+          <button
+            type="button"
+            class="lightbox-tool"
+            aria-label="缩小"
+            title="缩小（−）"
+            disabled={lightboxZoom <= LIGHTBOX_MIN_ZOOM}
+            onclick={() => zoomLightbox(-1)}
+          >
+            <Icon name="minus" size={15} />
+          </button>
+          <output
+            class="lightbox-zoom"
+            aria-live="polite"
+            aria-label={`当前缩放 ${zoomPercent(lightboxZoom)}`}
+          >
+            {zoomPercent(lightboxZoom)}
+          </output>
+          <button
+            type="button"
+            class="lightbox-tool"
+            aria-label="放大"
+            title="放大（+）"
+            disabled={lightboxZoom >= LIGHTBOX_MAX_ZOOM}
+            onclick={() => zoomLightbox(1)}
+          >
+            <Icon name="plus" size={15} />
+          </button>
+          <span class="lightbox-sep" aria-hidden="true"></span>
+          <button
+            type="button"
+            class="lightbox-text-btn"
+            title="适应窗口（0）"
+            onclick={() => void fitLightboxToView()}
+          >
+            适应窗口
+          </button>
+          <button
+            type="button"
+            class="lightbox-text-btn"
+            title="实际大小（1）"
+            onclick={() => void setLightboxZoom(1)}
+          >
+            100%
+          </button>
+          <span class="lightbox-sep" aria-hidden="true"></span>
+          <button
+            type="button"
+            class="lightbox-tool lightbox-close"
+            aria-label="关闭预览"
+            title="关闭预览（Esc）"
+            bind:this={lightboxCloseButton}
+            onclick={closeLightbox}
+          >
+            <Icon name="x" size={18} />
+          </button>
+        </div>
+      </header>
+
+      <div
+        class="lightbox-stage"
+        role="group"
+        aria-label="缩放与拖动预览区域"
+        class:dragging={lightboxDragging}
+        bind:this={lightboxStage}
+        onwheel={handleLightboxWheel}
+        onpointerdown={handleLightboxPointerDown}
+        onpointermove={handleLightboxPointerMove}
+        onpointerup={handleLightboxPointerEnd}
+        onpointercancel={handleLightboxPointerEnd}
+      >
+        <div
+          class="lightbox-canvas"
+          class:diagram={lightbox.kind === 'diagram'}
+          style:width={`${Math.max(1, Math.round(lightbox.width * lightboxZoom))}px`}
+          style:height={`${Math.max(1, Math.round(lightbox.height * lightboxZoom))}px`}
+        >
+          {#if lightbox.kind === 'image'}
+            <img src={lightbox.src} alt={lightbox.caption} draggable="false" />
+          {:else}
+            <div class="lightbox-diagram" bind:this={lightboxDiagramHost}></div>
+          {/if}
+        </div>
+      </div>
+
+      <footer class="lightbox-foot">
+        <span>滚轮缩放</span>
+        <i></i>
+        <span>拖动平移</span>
+        <i></i>
+        <span>Esc 关闭</span>
+      </footer>
+    </div>
+  </dialog>
+{/if}
 
 <style>
   .reading-view {
@@ -605,21 +1094,36 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
+    max-width: 100%;
     padding: 0;
     border: 0;
+    border-radius: 8px;
     background: transparent;
+    cursor: zoom-in;
+  }
+
+  .md-body :global(.md-image-resolved:focus-visible),
+  .md-body :global(pre.md-mermaid.md-mermaid-rendered:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
   }
 
   .md-body :global(.md-image-resolved img) {
     display: block;
     max-width: 100%;
-    max-height: min(60vh, 520px);
+    max-height: min(68vh, 640px);
     width: auto;
     height: auto;
     object-fit: contain;
     border: 1px solid var(--border);
     border-radius: 6px;
     background: var(--surface);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .md-body :global(.md-image-resolved:hover img) {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-soft);
   }
 
   .md-body :global(.md-image-caption) {
@@ -628,6 +1132,11 @@
     font-size: 11px;
     line-height: 1.4;
     letter-spacing: 0;
+  }
+
+  .md-body :global(.md-image-resolved .md-image-caption::after) {
+    content: ' · 点击放大';
+    color: var(--text-faint);
   }
 
   .md-body :global(.md-image-error) {
@@ -653,14 +1162,40 @@
   }
 
   .md-body :global(pre.md-mermaid.md-mermaid-rendered) {
-    padding: 18px 16px;
+    padding: 14px 16px 18px;
     background: var(--bg);
     line-height: normal;
+    cursor: zoom-in;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  .md-body :global(pre.md-mermaid.md-mermaid-rendered:hover) {
+    border-color: var(--border-strong);
   }
 
   .md-body :global(pre.md-mermaid.md-mermaid-rendered svg) {
-    max-width: 100%;
+    display: block;
+    max-width: none;
     height: auto;
+    margin: 0 auto;
+  }
+
+  .md-body :global(.md-diagram-hint) {
+    position: sticky;
+    left: 0;
+    display: table;
+    margin: 0 auto 10px;
+    padding: 2px 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-muted);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 550;
+    line-height: 1.6;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
   }
 
   .md-body :global(pre.md-mermaid.md-mermaid-error) {
@@ -784,6 +1319,264 @@
     height: 5px;
     border-radius: 50%;
     background: var(--accent);
+  }
+
+  .image-lightbox {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #f4f4f4;
+    overflow: hidden;
+    color-scheme: dark;
+  }
+
+  .image-lightbox::backdrop {
+    background: rgba(8, 8, 8, 0.84);
+    backdrop-filter: blur(8px);
+  }
+
+  .image-lightbox :focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+  }
+
+  .lightbox-shell {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+    background: rgba(12, 12, 12, 0.94);
+    font-family: var(--font-ui);
+    animation: lightbox-in 0.16s ease-out;
+  }
+
+  @keyframes lightbox-in {
+    from {
+      opacity: 0;
+      transform: scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .lightbox-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    min-height: 58px;
+    padding: 10px 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(16, 16, 16, 0.9);
+  }
+
+  .lightbox-title {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    gap: 11px;
+  }
+
+  .lightbox-kind {
+    flex: none;
+    color: #a8a8a8;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .lightbox-caption {
+    overflow: hidden;
+    color: #f2f2f2;
+    font-size: 13px;
+    font-weight: 550;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lightbox-tools {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .lightbox-tool {
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: #efefef;
+    cursor: pointer;
+    transition:
+      background 0.15s ease,
+      border-color 0.15s ease;
+  }
+
+  .lightbox-tool:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .lightbox-tool:disabled {
+    cursor: default;
+    opacity: 0.32;
+  }
+
+  .lightbox-zoom {
+    min-width: 50px;
+    color: #ededed;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .lightbox-sep {
+    width: 1px;
+    height: 18px;
+    margin: 0 5px;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  .lightbox-text-btn {
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 6px;
+    background: transparent;
+    color: #dedede;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 550;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .lightbox-text-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+  }
+
+  .lightbox-close {
+    margin-left: 2px;
+  }
+
+  .lightbox-stage {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 22px 24px 18px;
+    background:
+      radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.055), transparent 58%),
+      #111111;
+    cursor: grab;
+    overscroll-behavior: contain;
+    scrollbar-color: #5a5a5a #1a1a1a;
+    user-select: none;
+  }
+
+  .lightbox-stage.dragging {
+    cursor: grabbing;
+  }
+
+  .lightbox-canvas {
+    flex: none;
+    margin: auto;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 4px;
+    background: var(--bg);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+    line-height: 0;
+  }
+
+  .lightbox-canvas img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: contain;
+  }
+
+  .lightbox-canvas.diagram {
+    border-color: var(--border);
+  }
+
+  .lightbox-diagram {
+    width: 100%;
+    height: 100%;
+    line-height: 0;
+  }
+
+  .lightbox-diagram :global(svg) {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+  }
+
+  .lightbox-foot {
+    display: flex;
+    flex: none;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: #101010;
+    color: #9d9d9d;
+    font-size: 11px;
+    letter-spacing: 0.02em;
+  }
+
+  .lightbox-foot i {
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    background: #777777;
+  }
+
+  @media (max-width: 760px) {
+    .lightbox-bar {
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 12px;
+    }
+
+    .lightbox-title {
+      width: 100%;
+    }
+
+    .lightbox-tools {
+      width: 100%;
+      justify-content: space-between;
+    }
+
+    .lightbox-stage {
+      padding: 12px;
+    }
+
+    .lightbox-foot {
+      display: none;
+    }
   }
 
 </style>

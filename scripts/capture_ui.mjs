@@ -414,6 +414,123 @@ await page.locator('.reading-view').evaluate((element) => {
 });
 await page.waitForTimeout(300);
 await capture('08-mermaid-light.png');
+
+// Lightbox: diagrams open as their own zoomable / pannable surface instead of
+// forcing the reader to squint at an inline auto-fit.
+const inlineDiagram = page.locator('.md-body .md-mermaid.md-mermaid-rendered').first();
+const inlineDiagramInfo = await inlineDiagram.evaluate((element) => {
+  const svg = element.querySelector('svg');
+  const box = svg?.getBoundingClientRect();
+  return {
+    width: Number(element.dataset.diagramWidth),
+    height: Number(element.dataset.diagramHeight),
+    inlineWidth: box?.width,
+    cursor: getComputedStyle(element).cursor,
+  };
+});
+console.log('inline mermaid:', inlineDiagramInfo);
+if (!(inlineDiagramInfo.width > 0) || inlineDiagramInfo.cursor !== 'zoom-in') {
+  throw new Error(`inline mermaid is not prepared for the lightbox: ${JSON.stringify(inlineDiagramInfo)}`);
+}
+await inlineDiagram.click();
+await page.waitForSelector('dialog.image-lightbox[open]');
+await page.waitForTimeout(400);
+const diagramDialog = await page.evaluate(() => {
+  const dialog = document.querySelector('dialog.image-lightbox');
+  const canvas = dialog.querySelector('.lightbox-canvas');
+  const svg = dialog.querySelector('.lightbox-diagram svg');
+  const box = canvas.getBoundingClientRect();
+  return {
+    label: dialog.getAttribute('aria-label'),
+    caption: dialog.querySelector('.lightbox-caption')?.textContent?.trim(),
+    zoom: dialog.querySelector('.lightbox-zoom')?.textContent?.trim(),
+    canvas: [Math.round(box.width), Math.round(box.height)],
+    svg: svg ? [Math.round(svg.getBoundingClientRect().width), Math.round(svg.getBoundingClientRect().height)] : null,
+    clipped: canvas.scrollWidth > canvas.clientWidth || canvas.scrollHeight > canvas.clientHeight,
+  };
+});
+console.log('diagram lightbox:', diagramDialog);
+if (diagramDialog.caption !== '一张流程图') throw new Error(`diagram caption was ${diagramDialog.caption}`);
+if (!diagramDialog.svg || diagramDialog.svg[0] < 200) throw new Error('diagram was not enlarged inside the lightbox');
+await capture('16-lightbox-diagram-light.png');
+
+// 100% is the diagram's natural size; the plus button steps 100 -> 125%.
+await page.locator('dialog.image-lightbox .lightbox-text-btn', { hasText: '100%' }).click();
+await page.waitForTimeout(200);
+const zoomAt100 = (await page.locator('dialog.image-lightbox .lightbox-zoom').innerText()).trim();
+await page.locator('dialog.image-lightbox button[aria-label="放大"]').click();
+await page.waitForTimeout(200);
+const zoomAt125 = (await page.locator('dialog.image-lightbox .lightbox-zoom').innerText()).trim();
+if (zoomAt100 !== '100%' || zoomAt125 !== '125%') {
+  throw new Error(`diagram zoom buttons did not step 100% -> 125%: ${zoomAt100} -> ${zoomAt125}`);
+}
+const stageBox = await page.locator('dialog.image-lightbox .lightbox-stage').boundingBox();
+await page.mouse.move(stageBox.x + stageBox.width / 2, stageBox.y + stageBox.height / 2);
+await page.mouse.wheel(0, -240);
+await page.waitForTimeout(220);
+const zoomAfterWheel = (await page.locator('dialog.image-lightbox .lightbox-zoom').innerText()).trim();
+if (parseInt(zoomAfterWheel, 10) <= 125) throw new Error(`wheel did not zoom in: ${zoomAfterWheel}`);
+const dragBefore = await page.evaluate(() => {
+  const stage = document.querySelector('dialog.image-lightbox .lightbox-stage');
+  return { left: stage.scrollLeft, top: stage.scrollTop };
+});
+const dragCanvas = await page.locator('dialog.image-lightbox .lightbox-canvas').boundingBox();
+const dragX = Math.min(stageBox.x + stageBox.width - 120, dragCanvas.x + dragCanvas.width / 2);
+const dragY = Math.min(stageBox.y + stageBox.height - 80, dragCanvas.y + dragCanvas.height / 2);
+await page.mouse.move(dragX, dragY);
+await page.mouse.down();
+await page.mouse.move(dragX - 150, dragY - 35, { steps: 6 });
+await page.mouse.up();
+await page.waitForTimeout(300);
+const dragAfter = await page.evaluate(() => {
+  const dialog = document.querySelector('dialog.image-lightbox');
+  const stage = dialog?.querySelector('.lightbox-stage');
+  return { open: dialog?.open ?? false, left: stage?.scrollLeft ?? -1, top: stage?.scrollTop ?? -1 };
+});
+console.log('lightbox drag pan:', { before: dragBefore, after: dragAfter });
+if (!dragAfter.open) throw new Error('dragging a zoomed diagram closed the lightbox');
+if (!(dragAfter.left > dragBefore.left || dragAfter.top > dragBefore.top)) {
+  throw new Error(`dragging did not pan the zoomed diagram: ${JSON.stringify({ dragBefore, dragAfter })}`);
+}
+await page.keyboard.press('Escape');
+await page.waitForFunction(() => !document.querySelector('dialog.image-lightbox[open]'));
+if (!(await page.locator('.md-body').isVisible())) throw new Error('Escape closed the reading view instead of only the lightbox');
+
+// Local images use the same dialog, with their natural aspect ratio.
+await page.locator('.md-body .md-image-resolved').first().click();
+await page.waitForSelector('dialog.image-lightbox[open]');
+await page.waitForTimeout(350);
+const imageDialog = await page.evaluate(() => {
+  const dialog = document.querySelector('dialog.image-lightbox');
+  const img = dialog.querySelector('img');
+  const box = dialog.querySelector('.lightbox-canvas').getBoundingClientRect();
+  return {
+    caption: dialog.querySelector('.lightbox-caption')?.textContent?.trim(),
+    zoom: dialog.querySelector('.lightbox-zoom')?.textContent?.trim(),
+    natural: [img?.naturalWidth, img?.naturalHeight],
+    box: [Math.round(box.width), Math.round(box.height)],
+  };
+});
+console.log('image lightbox:', imageDialog);
+if (!imageDialog.caption?.includes('lorune')) throw new Error(`image caption was ${imageDialog.caption}`);
+if (!(imageDialog.box[0] > 100) || Math.abs(imageDialog.box[0] / imageDialog.box[1] - 1) > 0.02) {
+  throw new Error(`image lightbox did not preserve the square aspect ratio: ${JSON.stringify(imageDialog.box)}`);
+}
+await capture('17-lightbox-image-light.png');
+const imageZoomBefore = parseInt(imageDialog.zoom, 10);
+await page.locator('dialog.image-lightbox button[aria-label="放大"]').click();
+await page.waitForTimeout(220);
+const imageZoomAfter = parseInt((await page.locator('dialog.image-lightbox .lightbox-zoom').innerText()).trim(), 10);
+if (!(imageZoomAfter > imageZoomBefore)) throw new Error(`image zoom did not increase: ${imageZoomBefore} -> ${imageZoomAfter}`);
+await page.keyboard.press('1');
+await page.waitForTimeout(200);
+if ((await page.locator('dialog.image-lightbox .lightbox-zoom').innerText()).trim() !== '100%') {
+  throw new Error('keyboard shortcut 1 did not reset the image to 100%');
+}
+await page.locator('dialog.image-lightbox button[aria-label="关闭预览"]').click();
+await page.waitForFunction(() => !document.querySelector('dialog.image-lightbox[open]'));
+console.log('lightbox diagram/image zoom, wheel, 100%, Escape, close:', 'ok');
+
 await page.locator('.tab-main').filter({ hasText: '欢迎回来.md' }).first().click();
 await page.waitForFunction(() => document.querySelector('.tab.active .tab-name')?.textContent?.includes('欢迎回来.md'));
 await page.waitForTimeout(250);
@@ -469,6 +586,21 @@ await page.locator('.view-switch button').nth(1).click();
 await page.waitForSelector('.md-body');
 await page.waitForTimeout(500);
 await capture('04-reading-dark.png');
+
+// The dialog uses the same light canvas in dark mode while its chrome stays dark.
+await page.locator('.tree-row').filter({ hasText: '高级排版.md' }).click();
+await page.waitForFunction(() => document.querySelector('.tab.active .tab-name')?.textContent?.includes('高级排版.md'));
+await page.waitForSelector('.md-body .md-mermaid svg', { timeout: 20000 });
+await page.waitForSelector('.md-body .md-image-resolved img', { timeout: 15000 });
+await page.locator('.md-body .md-mermaid.md-mermaid-rendered').first().click();
+await page.waitForSelector('dialog.image-lightbox[open]');
+await page.waitForTimeout(400);
+await capture('18-lightbox-diagram-dark.png');
+await page.keyboard.press('Escape');
+await page.waitForFunction(() => !document.querySelector('dialog.image-lightbox[open]'));
+await page.locator('.tab-main').filter({ hasText: '欢迎回来.md' }).first().click();
+await page.waitForFunction(() => document.querySelector('.tab.active .tab-name')?.textContent?.includes('欢迎回来.md'));
+await page.waitForTimeout(250);
 
 // Return to the light palette for the assistant introduction.
 await page.evaluate(() => {

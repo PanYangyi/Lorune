@@ -27,7 +27,7 @@ lorune 直接打开你已有的本地文件夹，而不是把内容导入另一�
 ### 写作与阅读
 
 - **写作视图**：CodeMirror 6，Markdown/JSON 与 30 多种代码文件的**彩色语法高亮**（关键词、字符串、数字、注释、类型/函数等按语言区分）；代码文件可按行号旁的 `▾/▸` 折叠代码块；撤销/重做、查找替换、当前行高亮。
-- **阅读视图**：markdown-it + highlight.js + DOMPurify，支持标题、列表、表格、引用、代码块、任务列表、脚注、KaTeX 数学公式与 Mermaid 图表。
+- **阅读视图**：markdown-it + highlight.js + DOMPurify，支持标题、列表、表格、引用、代码块、任务列表、脚注、KaTeX 数学公式与 Mermaid 图表。图片与 Mermaid 图均可**点击进入独立灯箱**：10%–400% 缩放、按钮/滚轮/键盘、拖动平移、适应窗口与 100%、`Esc`/遮罩/关闭按钮关闭；长 Mermaid 图在正文中按原始宽度横向滚动，不再被压缩。
 - **图片**：本地相对路径图片经工作区围栏按需读取（PNG、JPEG、GIF、WebP、AVIF、BMP、ICO、SVG，单张不超过 25 MB）；`http(s)`、协议相对 URL 与 `data:image` 图片直接渲染（`no-referrer`、懒加载）。仅支持 Markdown 图片语法，原始 HTML 仍不渲染。
 - **默认阅读态**：打开已有 Markdown 文档、切换标签或启动恢复时默认进入阅读视图；新建 Markdown 文件后进入写作视图；非 Markdown 文件直接进入写作视图，顶栏「写作 / 阅读」与 `⌘/Ctrl+E` 随时切换。
 - 顶部文件标签为胶囊样式（选中反色、无下划线，可关闭或新建）；文本、按钮与正文仍保持黑白灰，只有代码 token 使用语义色。
@@ -61,7 +61,7 @@ lorune 直接打开你已有的本地文件夹，而不是把内容导入另一�
 | :---: | :---: |
 | ![深色阅读视图](design/screenshots/04-reading-dark.png) | ![高级排版](design/screenshots/07-advanced-light.png) |
 
-全部 16 张截图位于 [`design/screenshots/`](design/screenshots/)：欢迎页、写作/阅读、设置、AI 助手、新建文件、多根工作区、Mermaid、高级排版、侧栏折叠态、专注态、深色写作态、TypeScript 与 Python 代码文件、拖宽后的面板。截图由 [`scripts/capture_ui.mjs`](scripts/capture_ui.mjs) 对真实前端与模拟 Tauri 命令层生成，是可复现的界面 QA，不代表原生窗口自动化测试结果。
+全部 19 张截图位于 [`design/screenshots/`](design/screenshots/)：欢迎页、写作/阅读、设置、AI 助手、新建文件、多根工作区、Mermaid、高级排版、侧栏折叠态、专注态、深色写作态、TypeScript 与 Python 代码文件、拖宽后的面板，以及浅色/深色灯箱（`16-lightbox-diagram-light.png`、`17-lightbox-image-light.png`、`18-lightbox-diagram-dark.png`）。截图由 [`scripts/capture_ui.mjs`](scripts/capture_ui.mjs) 对真实前端与模拟 Tauri 命令层生成，是可复现的界面 QA，不代表原生窗口自动化测试结果。
 
 ## 技术架构
 
@@ -92,11 +92,11 @@ Rust 后端
 
 ## 快速开始
 
-### 使用 Windows 安装包（2026-12-27 版）
+### 使用 Windows 安装包（2026-12-29 版）
 
 - 下载 [`releases/lorune-0.2.0-windows-x64-setup.exe`](releases/lorune-0.2.0-windows-x64-setup.exe)（**5.90 MiB**，SHA-256 见 `releases/SHA256SUMS`），在 Windows x64 上运行安装（已在 Windows 11 x64 验证）。安装包**未签名**，SmartScreen 可能提示；请在确认来源后选择仍要运行。
 - 默认按当前用户安装到 `%LOCALAPPDATA%\lorune` 并创建开始菜单/桌面快捷方式；若之前安装时选过目录，会沿用上次位置（本轮验证目录为 `D:\软件安装\安装目录\lorune`）。卸载可用「设置 → 应用 → lorune」或运行对应目录下的 `uninstall.exe`。运行需要 Edge WebView2 Runtime（多数 Windows 11 已自带）。
-- 已完成的验证：2026-12-27 这版支持 `.md` 文件关联启动——Windows 默认关联到 lorune 后，冷启动会把文件参数打开为阅读标签，已开着时由单实例插件转发；本轮在安装版上验证了 `README.md` + `13-原生标题栏随主题变白.md` 冷启动，以及再打开 `12-阅读版心留白优化.md` 时 PID 不变、新增第三标签（见 [14-Windows默认打开md为lorune.md](docs/14-Windows默认打开md为lorune.md)）。上一版把 Windows 原生标题栏同步为当前主题（浅色白 / 深色深，见 [13-原生标题栏随主题变白.md](docs/13-原生标题栏随主题变白.md)）；再往前收窄左右留白（1920×1009 下正文 1032px、留白 70 / 81px，见 [12-阅读版心留白优化.md](docs/12-阅读版心留白优化.md)），验证了胶囊标签、拖动文件栏/AI 助手宽度（252→342 / 360→420，重载保持，恢复原宽度）与 Python 深浅色截图（见 [11-可调面板与彩色语法高亮.md](docs/11-可调面板与彩色语法高亮.md)）；标识、模型列表、默认阅读态见 [10](docs/10-编辑体验与模型列表修复.md)，侧栏品牌与安装见 [08](docs/08-白底黑字标识与侧栏落位.md)、[09](docs/09-Windows安装包构建与验证.md)。未做交互式安装向导、Windows 10/ARM64 或安装版完整文件流程验证。
+- 已完成的验证：2026-12-29 灯箱版让阅读视图里的图片与 Mermaid 图可点击打开独立灯箱，支持放大/缩小、滚轮、适应窗口、100%、拖动平移与 `Esc`/遮罩关闭；并在安装版上以 1920×1009 打开用户长文档 `平台账单导入全链路说明.md` 实测第一张 **3967×500** Mermaid 图（旧版被压到 896.8px）：内联按原始宽度显示，灯箱 100%→125%→159%、拖动后 `scrollLeft` 558.5→738.5、Esc 关闭回阅读态均通过（见 [15-图片与流程图灯箱缩放.md](docs/15-图片与流程图灯箱缩放.md)）。2026-12-27 版支持 `.md` 文件关联启动——Windows 默认关联到 lorune 后，冷启动会把文件参数打开为阅读标签，已开着时由单实例插件转发；在安装版上验证了 `README.md` + `13-原生标题栏随主题变白.md` 冷启动，以及再打开 `12-阅读版心留白优化.md` 时 PID 不变、新增第三标签（见 [14-Windows默认打开md为lorune.md](docs/14-Windows默认打开md为lorune.md)）。2026-12-24 版把 Windows 原生标题栏同步为当前主题（浅色白 / 深色深，见 [13-原生标题栏随主题变白.md](docs/13-原生标题栏随主题变白.md)）；更早收窄左右留白（1920×1009 下正文 1032px、留白 70 / 81px，见 [12-阅读版心留白优化.md](docs/12-阅读版心留白优化.md)），验证了胶囊标签、拖动文件栏/AI 助手宽度（252→342 / 360→420，重载保持，恢复原宽度）与 Python 深浅色截图（见 [11-可调面板与彩色语法高亮.md](docs/11-可调面板与彩色语法高亮.md)）；标识、模型列表、默认阅读态见 [10](docs/10-编辑体验与模型列表修复.md)，侧栏品牌与安装见 [08](docs/08-白底黑字标识与侧栏落位.md)、[09](docs/09-Windows安装包构建与验证.md)。未做交互式安装向导、Windows 10/ARM64 或安装版完整文件流程验证。
 - 可选示例：把 [`examples/示例工作区`](examples/示例工作区) 与 [`examples/资料库`](examples/资料库) 一起添加，打开《欢迎回来.md》或《高级排版.md》。
 
 ### 使用 macOS 安装包
@@ -144,30 +144,30 @@ node scripts/test_file_management_ui.mjs
 
 ## 验证结果
 
-以下结果合并 **2026-12-23** 的 Apple Silicon Mac / macOS 26.2 全量复验，**2026-12-24** 与 **2026-12-27** 的 Windows 11 增量复验：白底黑字标识与侧栏落位见 [08](docs/08-白底黑字标识与侧栏落位.md)，Windows 安装包见 [09](docs/09-Windows安装包构建与验证.md)，编辑体验与模型列表修复见 [10](docs/10-编辑体验与模型列表修复.md)，可调面板、胶囊标签与彩色语法高亮见 [11](docs/11-可调面板与彩色语法高亮.md)，阅读版心留白优化见 [12](docs/12-阅读版心留白优化.md)，原生标题栏随主题变白见 [13](docs/13-原生标题栏随主题变白.md)，Windows 默认用 lorune 打开 md 见 [14](docs/14-Windows默认打开md为lorune.md)。未在 2026-12-27 重跑的项目沿用对应日期的结果；完整命令、原始日志与历史口径见 [质量验证与性能报告](docs/03-质量验证与性能报告.md) 与 [`benchmarks/`](benchmarks/)。
+以下结果合并 **2026-12-23** 的 Apple Silicon Mac / macOS 26.2 全量复验，**2026-12-24**、**2026-12-27** 与 **2026-12-29** 的 Windows 11 增量复验：白底黑字标识与侧栏落位见 [08](docs/08-白底黑字标识与侧栏落位.md)，Windows 安装包见 [09](docs/09-Windows安装包构建与验证.md)，编辑体验与模型列表修复见 [10](docs/10-编辑体验与模型列表修复.md)，可调面板、胶囊标签与彩色语法高亮见 [11](docs/11-可调面板与彩色语法高亮.md)，阅读版心留白优化见 [12](docs/12-阅读版心留白优化.md)，原生标题栏随主题变白见 [13](docs/13-原生标题栏随主题变白.md)，Windows 默认用 lorune 打开 md 见 [14](docs/14-Windows默认打开md为lorune.md)，图片与流程图灯箱见 [15](docs/15-图片与流程图灯箱缩放.md)。未在 2026-12-29 重跑的项目沿用对应日期的结果；完整命令、原始日志与历史口径见 [质量验证与性能报告](docs/03-质量验证与性能报告.md) 与 [`benchmarks/`](benchmarks/)。
 
 | 检查 | 结果 |
 | --- | --- |
-| Svelte / TypeScript 静态检查 | 0 errors，0 warnings（2026-12-27，Windows） |
-| 前端单元测试 | Vitest：**7 个文件、60 项通过**（2026-12-27，Windows；新增 3 项 OS-open 路径测试） |
+| Svelte / TypeScript 静态检查 | 0 errors，0 warnings（2026-12-29，Windows） |
+| 前端单元测试 | Vitest：**8 个文件、65 项通过**（2026-12-29，Windows；新增 5 项灯箱缩放数学测试） |
 | Rust 测试 | macOS：29 项通过（AI 12、workspace 15、watcher 2；2026-12-23）；Windows：28 项通过（1 项 `#[cfg(unix)]` 测试未编译；2026-12-27 重跑） |
 | Rust 格式与 Clippy | 2026-12-27 Windows：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 均通过 |
-| 前端生产构建 | 通过（**1,739 个模块**，2026-12-27 `tauri build` 内 1.52 s）；仍有懒加载 chunk 超过 500 kB 的 Vite 提示 |
-| 文件管理 E2E | 7 条检查通过，0 个页面错误（浏览器模拟 Tauri 命令层，2026-12-24 Windows；12-27 未重跑） |
-| 界面截图 QA | **16 个场景**，双工作区、共 **12 个示例文件**，控制台 0 错误（2026-12-24 Windows；12-27 无样式改动，未重拍） |
-| Tauri 原生窗口 | 2026-12-27 Windows：`tauri dev` + 安装版验证 `startup_file` 冷启动参数、`lorune:open-file` 单实例转发、打开工作区外 md 自动加父目录、默认阅读态；DSH 菜单显示 `lorune（默认）` 与 `Microsoft Edge`，点「用 lorune 打开」后已开窗口切到 13 标签。此前 12-24 验证了默认阅读态、写作态正文可见、SQL 高亮/折叠、远程/内联图片、AI 模型切换持久化、胶囊标签、拖宽/重载保持与原生标题栏浅/深色同步（见 [14](docs/14-Windows默认打开md为lorune.md)、[13](docs/13-原生标题栏随主题变白.md)） |
-| Windows 安装包 smoke | `lorune-0.2.0-windows-x64-setup.exe` **5.90 MiB（6,185,897 字节，SHA-256 `c61e73…0abb9`）**：静默覆盖安装 `/S` 退出 0 → 无 lorune 进程时双击 `.md`（默认关联）→ 安装版冷启动并打开 13 文档（`README.md` 与 13 标签、阅读态）→ 再打开 12 文档，PID 不变、新增第三标签 → DSH 菜单 `lorune（默认）`/`Microsoft Edge` → 点 DSH 卡片主按钮切到 13 标签。见 [14](docs/14-Windows默认打开md为lorune.md)。上一版（6,182,832 字节，`b34f92…`）的原生白标题栏验证见 [13](docs/13-原生标题栏随主题变白.md)，更早的阅读留白/交互 smoke 见 [12](docs/12-阅读版心留白优化.md)、[11](docs/11-可调面板与彩色语法高亮.md)。安装包未签名；旧版静默卸载记录见 09（2026-12-24，Windows 11 x64） |
-| release 构建 | macOS arm64 `.app` 17.05 MiB；zip 7.10 MiB（7,449,239 字节）；Tauri release 编译 24.48 秒（2026-12-23）。Windows x64 NSIS：**5.90 MiB**，Vite 1.52 s、release 编译 **1m 40s**（2026-12-27 文件关联版） |
+| 前端生产构建 | 通过（**1,740 个模块**，2026-12-29 `tauri build` 内 1.97 s）；仍有懒加载 chunk 超过 500 kB 的 Vite 提示 |
+| 文件管理 E2E | 7 条检查通过，0 个页面错误（浏览器模拟 Tauri 命令层，2026-12-29 Windows） |
+| 界面截图 QA | **19 个场景**，双工作区、共 **12 个示例文件**，控制台 0 错误（2026-12-29 Windows；含三张灯箱截图与拖拽误关闭回归） |
+| Tauri 原生窗口 | 2026-12-29 Windows：安装版（1920×1009 CDP 视口）打开用户 755 行的 `平台账单导入全链路说明.md`，实测 3967×500 Mermaid 内联自然宽、灯箱 100%→125%→159%、拖动后 `scrollLeft` 558.5→738.5、Esc 关闭回阅读态；见 [15](docs/15-图片与流程图灯箱缩放.md)。2026-12-27：`tauri dev` + 安装版验证 `startup_file` 冷启动参数、`lorune:open-file` 单实例转发、打开工作区外 md 自动加父目录、默认阅读态；DSH 菜单显示 `lorune（默认）` 与 `Microsoft Edge`，点「用 lorune 打开」后已开窗口切到 13 标签。12-24 起验证了默认阅读态、写作态正文可见、SQL 高亮/折叠、远程/内联图片、AI 模型切换持久化、胶囊标签、拖宽/重载保持与原生标题栏浅/深色同步（见 [14](docs/14-Windows默认打开md为lorune.md)、[13](docs/13-原生标题栏随主题变白.md)） |
+| Windows 安装包 smoke | `lorune-0.2.0-windows-x64-setup.exe` **5.91 MiB（6,193,569 字节，SHA-256 `035dabe…5ad733`）**：静默覆盖安装 `/S` 退出 0 → 以默认关联打开用户长文档 → 安装版 1920×1009 实测 Mermaid 灯箱放大/拖拽/Esc（见 [15](docs/15-图片与流程图灯箱缩放.md)）。上一版（6,185,897 字节，`c61e73…`）的 `.md` 默认关联冷启动、单实例再开 12 文档、DSH 菜单 `lorune（默认）`/`Microsoft Edge` 与 13 标签切换见 [14](docs/14-Windows默认打开md为lorune.md)；再早的原生白标题栏见 [13](docs/13-原生标题栏随主题变白.md)，阅读留白/交互 smoke 见 [12](docs/12-阅读版心留白优化.md)、[11](docs/11-可调面板与彩色语法高亮.md)。安装包未签名；旧版静默卸载记录见 09（2026-12-24，Windows 11 x64） |
+| release 构建 | macOS arm64 `.app` 17.05 MiB；zip 7.10 MiB（7,449,239 字节）；Tauri release 编译 24.48 秒（2026-12-23）。Windows x64 NSIS：**5.91 MiB**，Vite 1.97 s、release 编译 **1m 17s**（2026-12-29 灯箱版） |
 
-**体积**：2026-12-27 文件关联版构建的前端入口 JS 为 **147.79 kB（gzip 50.46 kB）**，入口 CSS 为 **45.96 kB（gzip 8.88 kB）**（Vite 报告）。CodeMirror、markdown-it、KaTeX、Mermaid、Prettier、sql-formatter 等大依赖按需加载：编辑器 chunk 1,091.43 kB（gzip 382.07 kB，含 30 多种语言的 CodeMirror 语法包），阅读器 chunk 764.48 kB（gzip 243.22 kB）。与 12-24 较早构建（入口 gzip 46.11 kB、编辑器 gzip 191.99 kB）相比增长主要来自代码语言包；Mermaid 图表类型仍按需拆分。
+**体积**：2026-12-29 灯箱版构建的前端入口 JS 为 **147.87 kB（gzip 50.49 kB）**，入口 CSS 为 **45.96 kB（gzip 8.88 kB）**（Vite 报告）。CodeMirror、markdown-it、KaTeX、Mermaid、Prettier、sql-formatter 等大依赖按需加载：编辑器 chunk 1,091.43 kB（gzip 382.07 kB，含 30 多种语言的 CodeMirror 语法包），阅读器 chunk 773.39 kB（gzip 246.06 kB），阅读器 CSS 41.90 kB（gzip 10.98 kB）；与 12-27 相比增长来自图片/流程图灯箱。Mermaid 图表类型仍按需拆分。
 
 **内存与启动**：2026-12-23 的 release 空载 5 秒单次采样中，主进程 + 三个新 WebKit 辅助进程 RSS 合计约 **208.0 MiB**（相加未去重，不是物理内存精确值）；调用 `open -n` 到主进程可见 95 ms，到首个新 WebKit 辅助进程可见 331 ms。这些是**进程可见时点**，不是首帧或窗口可交互时间，也不是统计样本。此前四次采样为 203.7–250.4 MiB；因此“安装包小”成立，但不能宣称“100 MiB 以内的超轻量内存占用”。
 
 ### 已知限制
 
-- 发布物包含 **macOS arm64**（2026-12-23，旧品牌）与 **Windows x64 NSIS 安装包**（2026-12-27，含新标识、侧栏落位、编辑体验修复、可调面板、胶囊标签、彩色语法高亮、原生标题栏同步与 `.md` 文件关联启动；已在 Windows 11 x64 完成静默安装、冷启动/单实例打开 md 与 DSH 菜单 smoke）。未在 Windows 10、Windows on ARM、Linux 上验证；未生成 `.dmg`、MSI、自动更新签名或公开分发配置。全部本地构建均**未签名、未公证**，Windows SmartScreen 可能提示。
+- 发布物包含 **macOS arm64**（2026-12-23，旧品牌）与 **Windows x64 NSIS 安装包**（2026-12-29，含新标识、侧栏落位、编辑体验修复、可调面板、胶囊标签、彩色语法高亮、原生标题栏同步、`.md` 文件关联启动与图片/流程图灯箱；已在 Windows 11 x64 完成静默安装、冷启动/单实例打开 md、DSH 菜单 smoke 与用户长 Mermaid 文档的灯箱实测）。未在 Windows 10、Windows on ARM、Linux 上验证；未生成 `.dmg`、MSI、自动更新签名或公开分发配置。全部本地构建均**未签名、未公证**，Windows SmartScreen 可能提示。
 - 未使用真实云端 API Key 联调；AI 的请求头、SSE 流、工具调用与错误映射由本机回环 HTTP 测试覆盖，真实 TLS 与服务差异仍需在发布前实测。
-- 原生窗口内的完整交互尚未自动化验证。界面截图与文件管理 E2E 基于浏览器与模拟 Tauri 命令层；2026-12-24 的 Windows 原生检查覆盖 `tauri dev` 与安装版的默认阅读态、写作态正文可见、SQL 高亮/折叠、远程图片、AI 模型列表/切换、胶囊标签与拖宽/重载/恢复，以及品牌/侧栏收起展开；2026-12-27 另验证了文件关联冷启动、单实例转发与 DSH 菜单。未在安装版里自动化编辑/保存文件或发起真实 AI 请求；Rust 侧另有真实临时目录、路径围栏和 Tauri IPC 分发测试；没有做 Windows 性能采样。
+- 原生窗口内的完整交互尚未自动化验证。界面截图与文件管理 E2E 基于浏览器与模拟 Tauri 命令层；2026-12-24 的 Windows 原生检查覆盖 `tauri dev` 与安装版的默认阅读态、写作态正文可见、SQL 高亮/折叠、远程图片、AI 模型列表/切换、胶囊标签与拖宽/重载/恢复，以及品牌/侧栏收起展开；2026-12-27 另验证了文件关联冷启动、单实例转发与 DSH 菜单；2026-12-29 在安装版 1920×1009 下验证了用户 3967×500 Mermaid 文档的灯箱放大/滚轮/拖动/Esc。未在安装版里自动化编辑/保存文件或发起真实 AI 请求；Rust 侧另有真实临时目录、路径围栏和 Tauri IPC 分发测试；没有做 Windows 性能采样。
 - Windows 的 `.md` 默认程序是**当前用户系统级**设置（不限于 DSH）；本轮通过 `dsh-md-default` 里的 PS-SFTA 写入 `UserChoiceLatest`，回退与清理见 [14](docs/14-Windows默认打开md为lorune.md)。卸载器不会自动清理这些关联项。
 - 大文件（>2 MB）暂不支持编辑，不做 PDF/Office 文档或原始 HTML 渲染；远程图片仅按 Markdown 图片语法加载（`no-referrer`、懒加载）。
 
@@ -180,7 +180,7 @@ lorune/
 ├── tests/                   # Vitest 前端单元测试
 ├── scripts/                 # 图标生成、界面截图、文件管理 E2E
 ├── examples/                # 可同时打开的示例工作区和资料库
-├── design/                  # 白底黑字标识原稿（lorune-mark.svg / lorune-icon-1024.png）与 16 张界面截图
+├── design/                  # 白底黑字标识原稿（lorune-mark.svg / lorune-icon-1024.png）与 19 张界面截图
 ├── docs/                    # 选型、架构、验证、安全与变更说明
 ├── benchmarks/              # 构建、测试、体积与原生 smoke 原始记录
 ├── releases/                # macOS arm64 包、Windows x64 NSIS 安装包与校验和
@@ -205,6 +205,7 @@ lorune/
 | [12 · 阅读版心留白优化](docs/12-阅读版心留白优化.md) | 阅读版心加宽、左右留白自适应实测，以及再次重打包与验证 |
 | [13 · 原生标题栏随主题变白](docs/13-原生标题栏随主题变白.md) | 原生 Windows 标题栏随有效主题同步（浅色白/深色深）、权限与重新打包验证 |
 | [14 · Windows 默认用 lorune 打开 Markdown](docs/14-Windows默认打开md为lorune.md) | DSH 文件卡片走系统 `.md` 关联；Lorune 启动参数/单实例、自动加父目录、PS-SFTA 切换默认与回退 |
+| [15 · 图片与流程图灯箱缩放](docs/15-图片与流程图灯箱缩放.md) | 图片/Mermaid 点击灯箱、10%–400% 缩放、滚轮/键盘、拖动与适应窗口；长 Mermaid 自然宽显示与原生实测 |
 
 ## 非目标
 
@@ -226,6 +227,7 @@ lorune/
 - [x] 文件栏 / AI 助手可调宽、胶囊标签与多语言彩色语法高亮（2026-12-24）
 - [x] 原生标题栏随浅色/深色主题同步（2026-12-24）
 - [x] Windows 默认用 lorune 打开 Markdown（文件关联 + 启动参数 + 单实例，2026-12-27）
+- [x] 图片与 Mermaid 图灯箱缩放、拖动与适应窗口（2026-12-29）
 - [ ] 设置导入导出（不含密钥）与更丰富的 AI 模型发现
 - [x] Windows 11 x64 NSIS 安装包构建、安装/启动/卸载 smoke（2026-12-24）
 - [ ] Linux 真机验证、Windows 10/ARM64 验证、代码签名、公证与自动更新
